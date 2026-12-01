@@ -1,0 +1,60 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from './api';
+import type { Booking, Category, Paged, ProviderCard, WorkerFeedJob } from './types';
+
+export const useCategories = () =>
+  useQuery({ queryKey: ['categories'], queryFn: () => api<Category[]>('GET', '/categories', { auth: false }), staleTime: 10 * 60_000 });
+
+export interface ProviderQuery {
+  categoryId?: string;
+  q?: string;
+  lat?: number;
+  lng?: number;
+  sort?: 'best' | 'rating' | 'distance' | 'price' | 'experience';
+  availableOnly?: boolean;
+  verifiedOnly?: boolean;
+  pageSize?: number;
+}
+
+export const useProviders = (params: ProviderQuery) =>
+  useQuery({
+    queryKey: ['providers', params],
+    queryFn: () => api<Paged<ProviderCard>>('GET', '/providers', { query: { ...params }, auth: false }),
+  });
+
+export interface ProviderProfile extends ProviderCard {
+  bio: string | null;
+  specializations: string[];
+  portfolio: { id: string; title: string; description: string | null; mediaUrls: (string | null)[] }[];
+  recentReviews: { id: string; overall: number; comment: string | null; authorName: string; createdAt: string }[];
+}
+
+export const useProvider = (id: string) =>
+  useQuery({ queryKey: ['provider', id], queryFn: () => api<ProviderProfile>('GET', `/providers/${id}`, { auth: false }) });
+
+export const useBookings = (scope: 'active' | 'past' | 'all') =>
+  useQuery({ queryKey: ['bookings', scope], queryFn: () => api<Booking[]>('GET', '/bookings', { query: { scope } }) });
+
+export const useWorkerFeed = () =>
+  useQuery({
+    queryKey: ['worker-feed'],
+    queryFn: () => api<{ verified: boolean; items: WorkerFeedJob[] }>('GET', '/worker/jobs/feed'),
+  });
+
+export interface WorkerSelf {
+  id: string;
+  verificationLevel: number;
+  verificationStatus: 'NOT_SUBMITTED' | 'PENDING' | 'NEEDS_INFO' | 'APPROVED' | 'REJECTED';
+  categoryIds: string[];
+  experienceYears: number;
+  hourlyRate: number | null;
+  city: string | null;
+  isAvailable: boolean;
+  ratingAvg: number;
+  ratingCount: number;
+  jobsCompleted: number;
+  documents: { id: string; type: string; status: string; reviewNote: string | null }[];
+}
+
+export const useWorkerSelf = () =>
+  useQuery({ queryKey: ['worker-self'], queryFn: () => api<WorkerSelf>('GET', '/worker/profile') });

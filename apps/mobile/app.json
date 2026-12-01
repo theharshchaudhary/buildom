@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "Buildom",
+    "slug": "buildom",
+    "scheme": "buildom",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.buildom.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Buildom uses your location to find workers near you and to fill in job addresses.",
+        "NSPhotoLibraryUsageDescription": "Buildom lets you attach photos of the work you need done.",
+        "NSCameraUsageDescription": "Buildom lets you take photos of the work you need done."
+      }
+    },
+    "android": {
+      "package": "com.buildom.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Buildom uses your location to find workers near you and to fill in job addresses."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Buildom lets you attach photos of the work you need done.",
+          "cameraPermission": "Buildom lets you take photos of the work you need done."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

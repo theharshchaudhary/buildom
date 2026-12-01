@@ -1,0 +1,114 @@
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
+import { mediaUrl } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
+import { useProvider } from '../../lib/queries';
+import { Avatar, Badge, Button, Card, EmptyState, Rating, Row, Screen, Text, VerificationBadge, colors, radius, spacing } from '../../ui';
+
+/** Public provider profile (req. 3.5). */
+export default function ProviderProfile() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { t, name, npr } = useI18n();
+  const q = useProvider(id);
+  const p = q.data;
+
+  if (q.isLoading) return <ActivityIndicator style={{ marginTop: spacing.huge }} color={colors.primary} />;
+  if (!p) return <EmptyState icon="person-outline" message={t('common.somethingWrong')} />;
+
+  return (
+    <Screen edges={['bottom']}>
+      <Stack.Screen options={{ title: p.fullName }} />
+      <Card>
+        <Row gap={spacing.lg}>
+          <Avatar uri={mediaUrl(p.avatarUrl)} name={p.fullName} size={72} />
+          <View style={{ flex: 1, gap: spacing.xs }}>
+            <Text variant="h2">{p.fullName}</Text>
+            <Text color={colors.textMuted}>{p.categories.map(name).join(', ')}</Text>
+            <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
+              <VerificationBadge level={p.verificationLevel} />
+              <Badge label={t(p.isAvailable ? 'provider.available' : 'provider.unavailable')} tone={p.isAvailable ? 'success' : 'neutral'} />
+            </Row>
+          </View>
+        </Row>
+        <Row style={{ justifyContent: 'space-around', marginTop: spacing.lg }}>
+          <Stat label={t('provider.experience')} value={t('common.years', { count: p.experienceYears })} />
+          <Stat label={t('provider.reviews', { count: p.ratingCount })} value={<Rating value={p.ratingAvg} />} />
+          <Stat label={t('provider.jobsDoneLabel')} value={String(p.jobsCompleted)} />
+        </Row>
+      </Card>
+
+      <Card style={{ gap: spacing.sm }}>
+        {p.hourlyRate ? (
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text color={colors.textMuted}>{t('provider.rate')}</Text>
+            <Text variant="bodyStrong" color={colors.primary}>
+              {npr(p.hourlyRate)}
+              {t('common.perHour')}
+            </Text>
+          </Row>
+        ) : null}
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text color={colors.textMuted}>{t('provider.serviceArea')}</Text>
+          <Text variant="bodyStrong">
+            {p.city ?? '–'} · {t('common.km', { value: p.serviceRadiusKm })}
+          </Text>
+        </Row>
+        {p.bio ? <Text style={{ marginTop: spacing.sm }}>{p.bio}</Text> : null}
+        {p.specializations.length ? (
+          <Row gap={spacing.xs} style={{ flexWrap: 'wrap', marginTop: spacing.xs }}>
+            {p.specializations.map((s) => (
+              <Badge key={s} label={s} tone="info" />
+            ))}
+          </Row>
+        ) : null}
+      </Card>
+
+      {p.portfolio.length ? (
+        <View style={{ gap: spacing.md }}>
+          <Text variant="h2">{t('provider.portfolio')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.md }}>
+            {p.portfolio.map((item) => (
+              <View key={item.id} style={{ width: 180, gap: spacing.xs }}>
+                {item.mediaUrls[0] ? (
+                  <Image source={{ uri: mediaUrl(item.mediaUrls[0]) }} style={{ width: 180, height: 130, borderRadius: radius.md, backgroundColor: colors.surfaceMuted }} />
+                ) : null}
+                <Text variant="label" numberOfLines={1}>
+                  {item.title}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {p.recentReviews.length ? (
+        <View style={{ gap: spacing.md }}>
+          <Text variant="h2">{t('provider.reviews', { count: p.ratingCount })}</Text>
+          {p.recentReviews.map((r) => (
+            <Card key={r.id} style={{ gap: spacing.xs }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text variant="bodyStrong">{r.authorName}</Text>
+                <Rating value={r.overall} />
+              </Row>
+              {r.comment ? <Text color={colors.textMuted}>{r.comment}</Text> : null}
+            </Card>
+          ))}
+        </View>
+      ) : null}
+
+      {/* Booking request form arrives with the booking screens. */}
+      <Button title={t('provider.requestBooking')} kind="accent" disabled={!p.isAvailable} />
+    </Screen>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 2 }}>
+      {typeof value === 'string' ? <Text variant="h3">{value}</Text> : value}
+      <Text variant="caption" color={colors.textMuted}>
+        {label}
+      </Text>
+    </View>
+  );
+}
