@@ -1,0 +1,161 @@
+import type { BookingAction, BookingStatus, ComplaintStatus, ComplaintType } from '@buildom/shared';
+
+/** Admin API response shapes (apps/api/src/admin/admin.controller.ts). */
+
+export interface Stats {
+  customers: number;
+  workers: number;
+  verifiedWorkers: number;
+  pendingVerification: number;
+  bookings: Partial<Record<BookingStatus, number>>;
+  activeBookings: number;
+  openComplaints: number;
+  completedBookingValue: number;
+  averageBookingValue: number;
+  activeCategories: number;
+}
+
+export interface Paged<T> {
+  total: number;
+  items: T[];
+}
+
+export type Role = 'CUSTOMER' | 'WORKER' | 'ADMIN' | 'OPS';
+export type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'RESTRICTED';
+export type VerificationStatus = 'NOT_SUBMITTED' | 'PENDING' | 'NEEDS_INFO' | 'APPROVED' | 'REJECTED';
+
+export interface UserRow {
+  id: string;
+  phone: string;
+  fullName: string;
+  role: Role;
+  status: AccountStatus;
+  createdAt: string;
+  workerProfile: {
+    id: string;
+    verificationLevel: number;
+    verificationStatus: VerificationStatus;
+    ratingAvg: number;
+    jobsCompleted: number;
+  } | null;
+}
+
+export interface VerificationDoc {
+  id: string;
+  type: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+  reviewNote?: string | null;
+  mimeType?: string;
+  createdAt: string;
+  reviewedAt?: string | null;
+}
+
+export interface QueueItem {
+  id: string;
+  userId: string;
+  experienceYears: number;
+  city: string | null;
+  verificationLevel: number;
+  verificationStatus: VerificationStatus;
+  updatedAt: string;
+  user: { id: string; fullName: string; phone: string; createdAt: string };
+  skills: { category: { nameEn: string } }[];
+  documents: VerificationDoc[];
+}
+
+export interface ActivityEntry {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  meta: Record<string, unknown> | null;
+  createdAt: string;
+  actor: { fullName: string; role: Role } | null;
+}
+
+export interface UserDetail {
+  id: string;
+  phone: string;
+  email: string | null;
+  fullName: string;
+  role: Role;
+  status: AccountStatus;
+  locale: string;
+  createdAt: string;
+  addresses: { id: string; label: string; line1: string; area: string | null; city: string }[];
+  workerProfile: {
+    id: string;
+    bio: string | null;
+    dateOfBirth: string | null;
+    experienceYears: number;
+    specializations: string[];
+    hourlyRate: number | null;
+    city: string | null;
+    serviceRadiusKm: number;
+    isAvailable: boolean;
+    verificationLevel: number;
+    verificationStatus: VerificationStatus;
+    verifiedAt: string | null;
+    ratingAvg: number;
+    ratingCount: number;
+    jobsCompleted: number;
+    skills: { category: { nameEn: string } }[];
+    documents: VerificationDoc[];
+    portfolio: { id: string; title: string; description: string | null; mediaKeys: string[] }[];
+  } | null;
+  _count: { customerBookings: number; complaints: number; complaintsAgainst: number };
+  history: ActivityEntry[];
+}
+
+export interface BookingRow {
+  id: string;
+  status: BookingStatus;
+  agreedAmount: number | null;
+  scheduledAt: string | null;
+  respondBy: string;
+  createdAt: string;
+  updatedAt: string;
+  job: { title: string; category: { nameEn: string } };
+  customer: { id: string; fullName: string; phone: string };
+  worker: { id: string; user: { fullName: string; phone: string } };
+}
+
+export interface BookingDetail {
+  id: string;
+  status: BookingStatus;
+  agreedAmount: number | null;
+  scheduledAt: string | null;
+  respondBy: string;
+  createdAt: string;
+  statusReason: string | null;
+  job: { id: string; title: string; description: string; addressText: string | null; category: { nameEn: string; nameNe: string } };
+  customer: { id: string; fullName: string; phone: string | null };
+  worker: { id: string; userId: string; verificationLevel: number; ratingAvg: number; user: { fullName: string; phone: string | null } };
+  review: { id: string; overall: number } | null;
+  availableActions: BookingAction[];
+  events: { id: string; fromStatus: BookingStatus | null; toStatus: BookingStatus; action: string; actorRole: string; note: string | null; createdAt: string }[];
+}
+
+export interface ComplaintRow {
+  id: string;
+  type: ComplaintType;
+  subject: string;
+  description: string;
+  status: ComplaintStatus;
+  resolution: string | null;
+  bookingId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; fullName: string; role: Role };
+  against: { id: string; fullName: string; role: Role } | null;
+}
+
+export interface CategoryRow {
+  id: string;
+  slug: string;
+  nameEn: string;
+  nameNe: string;
+  icon: string;
+  active: boolean;
+  sortOrder: number;
+}

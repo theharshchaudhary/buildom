@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/*
+ * Buildom operations console.
+ * Navy is structure. Concrete grey is the ground. Orange appears only where
+ * staff attention is needed (the hazard stripe and pending counts).
+ */
+@theme {
+  --color-navy-50: #eef3fb;
+  --color-navy-100: #d6e1f3;
+  --color-navy-200: #adc3e6;
+  --color-navy-300: #7b9dd3;
+  --color-navy-500: #1f4f9c;
+  --color-navy-700: #022f73;
+  --color-navy-800: #02225f;
+  --color-navy-900: #011844;
+
+  --color-hivis: #fe7000;
+  --color-hivis-soft: #fff4eb;
+  --color-hivis-ink: #b84f00;
+
+  --color-concrete: #eef0f2;
+  --color-concrete-deep: #e1e4e9;
+  --color-rule: #d5dae2;
+  --color-ink: #1a2233;
+  --color-ink-muted: #5b6577;
+  --color-ink-subtle: #8a93a3;
+
+  --color-ok: #15803d;
+  --color-ok-soft: #ecfdf3;
+  --color-warn: #b45309;
+  --color-warn-soft: #fffbeb;
+  --color-bad: #b91c1c;
+  --color-bad-soft: #fef2f2;
+
+  --font-display: var(--font-poppins), system-ui, sans-serif;
+  --font-sans: var(--font-mukta), system-ui, sans-serif;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+}
+
+@layer base {
+  html {
+    background: var(--color-concrete);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    line-height: 1.5;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    color: var(--color-navy-900);
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-navy-500);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Hi-vis tape: the one loud element. Marks queues and rows waiting on staff. */
+.hazard {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-hivis) 0 7px,
+    var(--color-navy-800) 7px 14px
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    animation: reveal 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+}
