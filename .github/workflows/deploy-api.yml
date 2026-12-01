@@ -26,37 +26,58 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Without FTP secrets on the repo there's nowhere to deploy (deploys can also be run
+      # from a PC: node deploy/upload-ftps.mjs bundle/api buildom-api/). Secrets can't be
+      # used in a step-level `if:`, so they're checked in the shell.
+      - name: Check deploy secrets
+        id: secrets
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+        run: |
+          if [ -n "$FTP_SERVER" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::FTP secrets not set on this repo; skipping the deploy."
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ok == 'true'
         with:
           fetch-depth: 2
 
       - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ok == 'true'
         with:
           node-version: 20
           cache: npm
 
       - name: Install dependencies
+        if: steps.secrets.outputs.ok == 'true'
         run: npm ci
 
       - name: Build shared package
+        if: steps.secrets.outputs.ok == 'true'
         run: npm run build:shared
 
       - name: Build API
+        if: steps.secrets.outputs.ok == 'true'
         working-directory: apps/api
         run: |
           npx prisma generate
           npx nest build
 
       - name: Assemble bundle
+        if: steps.secrets.outputs.ok == 'true'
         run: node deploy/assemble-api.mjs
 
       # Only the lockfile travels, so the server's install matches what CI resolved.
       - name: Production lockfile
+        if: steps.secrets.outputs.ok == 'true'
         working-directory: bundle/api
         run: npm install --omit=dev --no-workspaces --package-lock-only --no-audit --no-fund
 
       # .env and uploads/ exist only on the server; the sync never deletes files it didn't upload.
       - name: Deploy over FTPS
+        if: steps.secrets.outputs.ok == 'true'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -69,9 +90,10 @@ jobs:
           exclude: |
             **/.git*
             **/.git*/**
-            **/node_modules/**
+            node_modules/**
 
       - name: Flag dependency changes
+        if: steps.secrets.outputs.ok == 'true'
         run: |
           if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qE '^(apps/api/package\.json|packages/shared/package\.json|package-lock\.json)$'; then
             echo "::warning::Dependencies changed. Run install-modules in cPanel Terminal: cloudlinux-selector install-modules --json --interpreter nodejs --app-root apps/buildom-api"

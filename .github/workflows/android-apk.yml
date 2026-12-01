@@ -12,7 +12,7 @@ on:
       api_url:
         description: API address the app talks to (built into the APK)
         required: true
-        default: https://buildom-app-api.loca.lt/api/v1
+        default: https://buildom-api.harshchaudhary.com.np/api/v1
 
 concurrency:
   group: android-apk

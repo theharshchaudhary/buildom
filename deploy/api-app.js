@@ -1,6 +1,5 @@
 // Passenger entry point for the API (cPanel Node.js Selector loads this with require(),
 // so it must stay CommonJS).
-const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -24,47 +23,30 @@ function loadEnvFile() {
 
 loadEnvFile();
 
-const prismaCli = path.join(__dirname, "node_modules", "prisma", "build", "index.js");
-
-// Hard ceiling on each Prisma step at boot. Without one, a migration waiting on Postgres's
-// advisory lock blocks the boot forever: on 2026-09-24 three `migrate deploy` runs sat for
-// 9+ hours behind a lock left by one that crashed, each holding process slots, until the
-// account hit its ~12-process cap and nothing could start - not even the cPanel terminal.
-// A healthy run with nothing pending takes a few seconds. SIGKILL rather than SIGTERM:
-// execFileSync still waits for the child to exit after signalling it, so a child that
-// ignored SIGTERM would block the boot all the same.
-const PRISMA_STEP_TIMEOUT_MS = 60_000;
-
-// The generated client lives in the CloudLinux virtualenv, which deploys never touch -
-// only the server's own `npm install` writes there. So a schema change would ship new
-// columns and a client that doesn't know about them, and every query using a new field
-// would fail at runtime. Regenerating when the schema's hash changes keeps them in step
-// without anyone opening a terminal.
-function regenerateClientIfSchemaChanged() {
+// No child processes at boot, ever. On 2026-12-01 boots that launched the Prisma CLI
+// (generate / migrate deploy) were killed by the server mid-run and left the CLI
+// processes orphaned for hours, filling the account's ~12-process cap until nothing
+// could start. So this wrapper only checks whether the generated client matches the
+// schema; regenerating is left to `cloudlinux-selector install-modules`, whose
+// @prisma/client postinstall runs `prisma generate` against prisma/schema.prisma.
+function warnIfClientOutdated() {
   const schemaPath = path.join(__dirname, "prisma", "schema.prisma");
-  if (!fs.existsSync(schemaPath)) return;
-
-  const hash = createHash("sha256").update(fs.readFileSync(schemaPath)).digest("hex");
-  const stampPath = path.join(__dirname, "tmp", "prisma-client.stamp");
-  const previous = fs.existsSync(stampPath) ? fs.readFileSync(stampPath, "utf8").trim() : "";
-  if (previous === hash) return;
-
-  console.log("[deploy] schema changed since the last boot - regenerating the Prisma client");
-  execFileSync(process.execPath, [prismaCli, "generate"], {
-    cwd: __dirname,
-    stdio: "inherit",
-    env: process.env,
-    timeout: PRISMA_STEP_TIMEOUT_MS,
-    killSignal: "SIGKILL",
-  });
-  fs.mkdirSync(path.dirname(stampPath), { recursive: true });
-  fs.writeFileSync(stampPath, hash);
+  // The generated client keeps a copy of the schema it was built from.
+  const generatedPath = path.join(__dirname, "node_modules", ".prisma", "client", "schema.prisma");
+  if (!fs.existsSync(schemaPath) || !fs.existsSync(generatedPath)) return;
+  // Whitespace-insensitive: prisma generate re-aligns columns in its copy.
+  const norm = (p) => fs.readFileSync(p, "utf8").replace(/\s+/g, " ").trim();
+  if (norm(schemaPath) === norm(generatedPath)) return;
+  console.warn(
+    "[deploy] prisma/schema.prisma differs from the generated client. Regenerate it in cPanel Terminal:\n" +
+      "  cloudlinux-selector install-modules --json --interpreter nodejs --app-root apps/buildom-api",
+  );
 }
 
 try {
-  regenerateClientIfSchemaChanged();
+  warnIfClientOutdated();
 } catch (err) {
-  console.error("[deploy] prisma generate FAILED - continuing with the existing client:", err.message);
+  console.error("[deploy] schema check failed:", err.message);
 }
 
 function hashMigrations(dir) {
@@ -84,68 +66,93 @@ function hashMigrations(dir) {
   return hash.digest("hex");
 }
 
-// Schema changes are applied here rather than from CI: the server's Postgres only
-// listens on localhost, so a GitHub runner can't reach it.
-//
-// Only when the migrations actually changed, though. Passenger also cold-starts the app
-// after idle periods, and `migrate deploy` costs a Node process plus a query engine each
-// time - on an account with a hard CloudLinux process cap, that extra fork at spawn time
-// is what tipped the apps into "fork: Resource temporarily unavailable". The stamp is
-// written only on success, so a failed migration is retried on the next boot.
-function migrateIfChanged() {
-  const migrationsDir = path.join(__dirname, "prisma", "migrations");
-  if (!fs.existsSync(migrationsDir)) return;
-
-  const hash = hashMigrations(migrationsDir);
-  const stampPath = path.join(__dirname, "tmp", "prisma-migrations.stamp");
-  const previous = fs.existsSync(stampPath) ? fs.readFileSync(stampPath, "utf8").trim() : "";
-  if (previous === hash) return;
-
-  execFileSync(process.execPath, [prismaCli, "migrate", "deploy"], {
-    cwd: __dirname,
-    stdio: "inherit",
-    env: process.env,
-    timeout: PRISMA_STEP_TIMEOUT_MS,
-    killSignal: "SIGKILL",
-  });
-  fs.mkdirSync(path.dirname(stampPath), { recursive: true });
-  fs.writeFileSync(stampPath, hash);
-  console.log("[deploy] prisma migrate deploy finished");
+function readStamp(name) {
+  const p = path.join(__dirname, "tmp", name);
+  return fs.existsSync(p) ? fs.readFileSync(p, "utf8").trim() : "";
+}
+function writeStamp(name, value) {
+  fs.mkdirSync(path.join(__dirname, "tmp"), { recursive: true });
+  fs.writeFileSync(path.join(__dirname, "tmp", name), value);
 }
 
-try {
-  migrateIfChanged();
-} catch (err) {
-  // Booting with an out-of-date schema beats a dead site: existing endpoints keep
-  // working, and the failure is visible in the Passenger log.
-  console.error("[deploy] prisma migrate deploy FAILED - starting anyway:", err.message);
+// Everything below runs INSIDE this process. Buildom's account sits near CloudLinux's
+// ~12-process cap with the other apps warm, and on 2026-12-01 even one extra child
+// (`prisma migrate deploy`, `node seed.js`) failed with spawnSync EAGAIN. So instead of
+// the Prisma CLI, migrations are applied through the Prisma client (its query engine is
+// a library loaded in-process), and the seed is called as a function.
+
+// Splits a Prisma-generated migration.sql into statements. Prisma emits plain DDL
+// (CREATE TYPE/TABLE/INDEX, ALTER TABLE) ending in ";" at line end, with "--" comments.
+function splitSql(sql) {
+  return sql
+    .split(/;\s*(?:\r?\n|$)/)
+    .map((chunk) =>
+      chunk
+        .split(/\r?\n/)
+        .filter((line) => !line.trim().startsWith("--"))
+        .join("\n")
+        .trim(),
+    )
+    .filter(Boolean);
 }
 
-// Seed service categories and the first admin once per seed-file version. The seed is an
-// idempotent upsert, but it still costs a Node process, so it is stamp-gated like migrations.
-function seedIfChanged() {
+// Applies prisma/migrations/*/migration.sql in order, each in its own transaction,
+// recording them in _buildom_migrations. Only touches the database when the migration
+// files changed since the last successful run (stamp), so cold boots stay cheap.
+async function migrateInProcess(prisma) {
+  const dir = path.join(__dirname, "prisma", "migrations");
+  if (!fs.existsSync(dir)) return;
+  const hash = hashMigrations(dir);
+  if (readStamp("migrations-inprocess.stamp") === hash) return;
+
+  await prisma.$executeRawUnsafe(
+    'CREATE TABLE IF NOT EXISTS "_buildom_migrations" ("name" TEXT PRIMARY KEY, "applied_at" TIMESTAMPTZ NOT NULL DEFAULT now())',
+  );
+  const applied = new Set((await prisma.$queryRawUnsafe('SELECT "name" FROM "_buildom_migrations"')).map((r) => r.name));
+  const names = fs
+    .readdirSync(dir)
+    .filter((n) => fs.existsSync(path.join(dir, n, "migration.sql")))
+    .sort();
+  for (const name of names) {
+    if (applied.has(name)) continue;
+    const statements = splitSql(fs.readFileSync(path.join(dir, name, "migration.sql"), "utf8"));
+    await prisma.$transaction([
+      ...statements.map((sql) => prisma.$executeRawUnsafe(sql)),
+      prisma.$executeRawUnsafe('INSERT INTO "_buildom_migrations" ("name") VALUES ($1)', name),
+    ]);
+    console.log(`[deploy] applied migration ${name} (${statements.length} statements)`);
+  }
+  writeStamp("migrations-inprocess.stamp", hash);
+}
+
+// Seeds categories and the first admin once per seed-file version (idempotent upserts).
+async function seedInProcess(prisma) {
   const seedPath = path.join(__dirname, "prisma", "seed.js");
   if (!fs.existsSync(seedPath)) return;
   const hash = createHash("sha256").update(fs.readFileSync(seedPath)).digest("hex");
-  const stampPath = path.join(__dirname, "tmp", "seed.stamp");
-  const previous = fs.existsSync(stampPath) ? fs.readFileSync(stampPath, "utf8").trim() : "";
-  if (previous === hash) return;
-  execFileSync(process.execPath, [seedPath], {
-    cwd: __dirname,
-    stdio: "inherit",
-    env: process.env,
-    timeout: PRISMA_STEP_TIMEOUT_MS,
-    killSignal: "SIGKILL",
-  });
-  fs.mkdirSync(path.dirname(stampPath), { recursive: true });
-  fs.writeFileSync(stampPath, hash);
+  if (readStamp("seed.stamp") === hash) return;
+  await require(seedPath).seed(prisma);
+  writeStamp("seed.stamp", hash);
   console.log("[deploy] seed finished");
 }
 
-try {
-  seedIfChanged();
-} catch (err) {
-  console.error("[deploy] seed FAILED - starting anyway:", err.message);
+async function prepareDatabase() {
+  const { PrismaClient } = require("@prisma/client");
+  const prisma = new PrismaClient();
+  try {
+    await migrateInProcess(prisma);
+  } catch (err) {
+    // Booting with an out-of-date schema beats a dead site; the next boot retries.
+    console.error("[deploy] migrations FAILED - starting anyway:", err.message);
+  }
+  try {
+    await seedInProcess(prisma);
+  } catch (err) {
+    console.error("[deploy] seed FAILED - starting anyway:", err.message);
+  }
+  await prisma.$disconnect().catch(() => {});
 }
 
-require("./dist/main.js");
+prepareDatabase()
+  .catch((err) => console.error("[deploy] database preparation crashed:", err))
+  .finally(() => require("./dist/main.js"));

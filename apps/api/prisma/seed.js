@@ -1,11 +1,18 @@
-// Seeds service categories and a dev admin. Safe to run repeatedly.
-const { PrismaClient } = require('@prisma/client');
+// Seeds service categories and the first admin. Safe to run repeatedly.
+// Runs standalone (`npx prisma db seed`) or in-process from the cPanel boot wrapper
+// (deploy/api-app.js), which can't afford to start a separate Node process.
 const bcrypt = require('bcryptjs');
-const { ALL_CATEGORY_SEEDS, normalizePhone } = require('@buildom/shared');
+// In the cPanel bundle the shared package ships inside dist/node_modules (see deploy/assemble-api.mjs).
+let shared;
+try {
+  shared = require('@buildom/shared');
+} catch {
+  shared = require('../dist/node_modules/@buildom/shared');
+}
+const { ALL_CATEGORY_SEEDS, normalizePhone } = shared;
 
-const prisma = new PrismaClient();
-
-async function main() {
+/** @param {import('@prisma/client').PrismaClient} prisma */
+async function seed(prisma) {
   for (const [i, c] of ALL_CATEGORY_SEEDS.entries()) {
     await prisma.serviceCategory.upsert({
       where: { slug: c.slug },
@@ -16,6 +23,9 @@ async function main() {
 
   const phone = normalizePhone(process.env.SEED_ADMIN_PHONE ?? '9800000000');
   const password = process.env.SEED_ADMIN_PASSWORD ?? 'admin12345';
+  if (process.env.NODE_ENV === 'production' && password === 'admin12345') {
+    throw new Error('Set SEED_ADMIN_PASSWORD; the dev default is not allowed in production');
+  }
   await prisma.user.upsert({
     where: { phone },
     update: {},
@@ -30,4 +40,15 @@ async function main() {
   console.log(`Seeded ${ALL_CATEGORY_SEEDS.length} categories and admin ${phone}`);
 }
 
-main().finally(() => prisma.$disconnect());
+module.exports = { seed };
+
+if (require.main === module) {
+  const { PrismaClient } = require('@prisma/client');
+  const prisma = new PrismaClient();
+  seed(prisma)
+    .catch((e) => {
+      console.error(e);
+      process.exitCode = 1;
+    })
+    .finally(() => prisma.$disconnect());
+}
