@@ -92,3 +92,28 @@ export interface WorkerFeedJob {
   createdAt: string;
   category: { nameEn: string; nameNe: string; icon: string };
 }
+
+export interface BookingDetail extends Booking {
+  statusReason: string | null;
+  job: Booking['job'] & { description: string; lat: number | null; lng: number | null };
+  review: { id: string; overall: number } | null;
+  events: {
+    id: string;
+    action: string;
+    toStatus: string;
+    actorRole: string;
+    note: string | null;
+    createdAt: string;
+  }[];
+}
+
+export interface Address {
+  id: string;
+  label: string;
+  line1: string;
+  area: string | null;
+  city: string;
+  lat: number | null;
+  lng: number | null;
+  isDefault: boolean;
+}

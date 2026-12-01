@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
-import type { Booking, Category, Paged, ProviderCard, WorkerFeedJob } from './types';
+import type { Address, Booking, BookingDetail, Category, Paged, ProviderCard, WorkerFeedJob } from './types';
 
 export const useCategories = () =>
   useQuery({ queryKey: ['categories'], queryFn: () => api<Category[]>('GET', '/categories', { auth: false }), staleTime: 10 * 60_000 });
@@ -58,3 +58,9 @@ export interface WorkerSelf {
 
 export const useWorkerSelf = () =>
   useQuery({ queryKey: ['worker-self'], queryFn: () => api<WorkerSelf>('GET', '/worker/profile') });
+
+export const useBooking = (id: string) =>
+  useQuery({ queryKey: ['booking', id], queryFn: () => api<BookingDetail>('GET', `/bookings/${id}`) });
+
+export const useAddresses = () =>
+  useQuery({ queryKey: ['addresses'], queryFn: () => api<Address[]>('GET', '/me/addresses') });

@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { BookingStatus } from '@buildom/shared';
+import { router } from 'expo-router';
 import { View } from 'react-native';
 import { useI18n } from '../lib/i18n';
 import type { Booking } from '../lib/types';
 import { Badge, Card, Row, Text, colors, radius, spacing, type IconName } from './index';
 
-const tone: Record<BookingStatus, 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'accent'> = {
+export const statusTone: Record<BookingStatus, 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'accent'> = {
   REQUESTED: 'warning',
   CONFIRMED: 'info',
   IN_PROGRESS: 'accent',
@@ -23,7 +24,7 @@ export function BookingCard({ booking: b, viewer }: { booking: Booking; viewer: 
     ? new Date(b.scheduledAt).toLocaleDateString(locale === 'ne' ? 'ne-NP' : 'en-GB', { day: 'numeric', month: 'short' })
     : null;
   return (
-    <Card>
+    <Card onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })}>
       <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
         <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name={b.job.category.icon as IconName} size={22} color={colors.primary} />
@@ -37,7 +38,7 @@ export function BookingCard({ booking: b, viewer }: { booking: Booking; viewer: 
             {when ? ` · ${when}` : ''}
           </Text>
           <Row style={{ justifyContent: 'space-between', marginTop: spacing.xs }}>
-            <Badge label={t(`booking.status.${b.status}`)} tone={tone[b.status]} />
+            <Badge label={t(`booking.status.${b.status}`)} tone={statusTone[b.status]} />
             {b.agreedAmount ? (
               <Text variant="label" color={colors.primary}>
                 {npr(b.agreedAmount)}

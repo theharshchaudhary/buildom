@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
 import { mediaUrl } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
@@ -96,8 +96,13 @@ export default function ProviderProfile() {
         </View>
       ) : null}
 
-      {/* Booking request form arrives with the booking screens. */}
-      <Button title={t('provider.requestBooking')} kind="accent" disabled={!p.isAvailable} />
+      <Button
+        title={t('provider.requestBooking')}
+        kind="accent"
+        icon="calendar-outline"
+        disabled={!p.isAvailable}
+        onPress={() => router.push({ pathname: '/book/[workerId]', params: { workerId: p.id } })}
+      />
     </Screen>
   );
 }
