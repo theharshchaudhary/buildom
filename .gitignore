@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+.expo/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+# local dev database + uploads
+apps/api/.pgdata/
+apps/api/uploads/
+coverage/
+npm-debug.log*
+.DS_Store
