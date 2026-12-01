@@ -1,0 +1,454 @@
+// Buildom: Phase 1 (MVP marketplace) data model.
+// Contractors, suppliers, payments, BOQ and project management come later.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- enums (string values mirror packages/shared/src/domain/enums.ts) ----------
+
+enum Role {
+  CUSTOMER
+  WORKER
+  ADMIN
+  OPS
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  RESTRICTED
+}
+
+enum OtpPurpose {
+  SIGNUP
+  RESET_PASSWORD
+}
+
+enum VerificationStatus {
+  NOT_SUBMITTED
+  PENDING
+  NEEDS_INFO
+  APPROVED
+  REJECTED
+}
+
+enum DocumentType {
+  CITIZENSHIP
+  NATIONAL_ID
+  PASSPORT
+  DRIVING_LICENSE
+  SKILL_CERTIFICATE
+  REFERENCE_LETTER
+  OTHER
+}
+
+enum DocumentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum JobStatus {
+  OPEN
+  BOOKED
+  CLOSED
+  CANCELLED
+}
+
+enum TimeSlot {
+  MORNING
+  AFTERNOON
+  EVENING
+  ANY
+}
+
+enum QuoteStatus {
+  SUBMITTED
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum BookingStatus {
+  REQUESTED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+  EXPIRED
+  CANCELLED
+  DISPUTED
+}
+
+enum ComplaintType {
+  POOR_QUALITY
+  MISCONDUCT
+  PAYMENT
+  DELAY
+  CANCELLATION
+  OTHER
+}
+
+enum ComplaintStatus {
+  OPEN
+  INVESTIGATING
+  ESCALATED
+  RESOLVED
+  CLOSED
+}
+
+// ---------- identity ----------
+
+model User {
+  id           String        @id @default(cuid())
+  phone        String        @unique // E.164, +977XXXXXXXXXX
+  phoneVerifiedAt DateTime?
+  email        String?       @unique
+  passwordHash String
+  fullName     String
+  avatarKey    String?
+  role         Role
+  status       AccountStatus @default(ACTIVE)
+  locale       String        @default("en")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  addresses       Address[]
+  workerProfile   WorkerProfile?
+  refreshTokens   RefreshToken[]
+  jobs            Job[]           @relation("CustomerJobs")
+  customerBookings Booking[]      @relation("CustomerBookings")
+  reviewsWritten  Review[]        @relation("ReviewAuthor")
+  complaints      Complaint[]     @relation("ComplaintAuthor")
+  complaintsAgainst Complaint[]   @relation("ComplaintAgainst")
+  notifications   Notification[]
+  activity        ActivityLog[]
+  docsReviewed    VerificationDocument[] @relation("DocReviewer")
+
+  @@index([role, status])
+}
+
+model OtpCode {
+  id         String     @id @default(cuid())
+  phone      String
+  purpose    OtpPurpose
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([phone, purpose, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  /// Set when the token was swapped for a new one (as opposed to logout).
+  rotatedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Address {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String
+  line1     String
+  area      String?
+  city      String
+  landmark  String?
+  lat       Float?
+  lng       Float?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  jobs Job[]
+
+  @@index([userId])
+}
+
+// ---------- catalogue ----------
+
+model ServiceCategory {
+  id        String  @id @default(cuid())
+  slug      String  @unique
+  nameEn    String
+  nameNe    String
+  icon      String
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  skills    WorkerSkill[]
+  jobs      Job[]
+  portfolio PortfolioItem[]
+}
+
+// ---------- providers ----------
+
+model WorkerProfile {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio                String?
+  dateOfBirth        DateTime?
+  experienceYears    Int                @default(0)
+  specializations    String[]
+  hourlyRate         Int? // NPR, provider-set
+  city               String?
+  baseLat            Float?
+  baseLng            Float?
+  serviceRadiusKm    Int                @default(10)
+  isAvailable        Boolean            @default(true)
+  verificationLevel  Int                @default(1) // 1 Registered … 4 Buildom Trusted
+  verificationStatus VerificationStatus @default(NOT_SUBMITTED)
+  verifiedAt         DateTime?
+  // denormalised stats, updated when reviews/bookings change
+  ratingAvg          Float              @default(0)
+  ratingCount        Int                @default(0)
+  jobsCompleted      Int                @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  skills    WorkerSkill[]
+  portfolio PortfolioItem[]
+  documents VerificationDocument[]
+  quotes    Quote[]
+  bookings  Booking[]       @relation("WorkerBookings")
+  jobsTargeted Job[]        @relation("TargetWorker")
+
+  @@index([verificationStatus])
+  @@index([isAvailable, verificationLevel])
+}
+
+model WorkerSkill {
+  workerId   String
+  worker     WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   ServiceCategory @relation(fields: [categoryId], references: [id])
+
+  @@id([workerId, categoryId])
+  @@index([categoryId])
+}
+
+model PortfolioItem {
+  id          String           @id @default(cuid())
+  workerId    String
+  worker      WorkerProfile    @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    ServiceCategory? @relation(fields: [categoryId], references: [id])
+  title       String
+  description String?
+  mediaKeys   String[]
+  createdAt   DateTime         @default(now())
+
+  @@index([workerId])
+}
+
+model VerificationDocument {
+  id           String         @id @default(cuid())
+  workerId     String
+  worker       WorkerProfile  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  type         DocumentType
+  fileKey      String // private storage key; never served publicly
+  mimeType     String
+  status       DocumentStatus @default(PENDING)
+  reviewNote   String?
+  reviewedById String?
+  reviewedBy   User?          @relation("DocReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+  createdAt    DateTime       @default(now())
+
+  @@index([workerId])
+  @@index([status])
+}
+
+// ---------- marketplace ----------
+
+model Job {
+  id                String        @id @default(cuid())
+  customerId        String
+  customer          User          @relation("CustomerJobs", fields: [customerId], references: [id])
+  categoryId        String
+  category          ServiceCategory @relation(fields: [categoryId], references: [id])
+  title             String
+  description       String
+  addressId         String?
+  address           Address?      @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  addressText       String?
+  lat               Float?
+  lng               Float?
+  preferredDate     DateTime?
+  preferredTimeSlot TimeSlot      @default(ANY)
+  estimatedDuration String?
+  budgetMin         Int?
+  budgetMax         Int?
+  attachmentKeys    String[]
+  // set for direct requests to one provider; null = open marketplace posting
+  targetWorkerId    String?
+  targetWorker      WorkerProfile? @relation("TargetWorker", fields: [targetWorkerId], references: [id])
+  status            JobStatus     @default(OPEN)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  quotes   Quote[]
+  bookings Booking[]
+
+  @@index([status, categoryId])
+  @@index([customerId])
+}
+
+model Quote {
+  id                String        @id @default(cuid())
+  jobId             String
+  job               Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  workerId          String
+  worker            WorkerProfile @relation(fields: [workerId], references: [id])
+  amount            Int // NPR
+  message           String?
+  estimatedDuration String?
+  validUntil        DateTime?
+  status            QuoteStatus   @default(SUBMITTED)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  booking Booking?
+
+  // one quote per provider per job (negotiation rules still undecided)
+  @@unique([jobId, workerId])
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  jobId          String
+  job            Job           @relation(fields: [jobId], references: [id])
+  customerId     String
+  customer       User          @relation("CustomerBookings", fields: [customerId], references: [id])
+  workerId       String
+  worker         WorkerProfile @relation("WorkerBookings", fields: [workerId], references: [id])
+  quoteId        String?       @unique
+  quote          Quote?        @relation(fields: [quoteId], references: [id])
+  status         BookingStatus @default(REQUESTED)
+  scheduledAt    DateTime?
+  agreedAmount   Int? // NPR
+  respondBy      DateTime // provider must approve before this
+  confirmedAt    DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+  cancelledBy    Role?
+  statusReason   String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  events     BookingEvent[]
+  review     Review?
+  complaints Complaint[]
+
+  @@index([customerId, status])
+  @@index([workerId, status])
+  @@index([status, respondBy])
+}
+
+/// Every booking status change, for history and audit.
+model BookingEvent {
+  id         String         @id @default(cuid())
+  bookingId  String
+  booking    Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  fromStatus BookingStatus?
+  toStatus   BookingStatus
+  action     String
+  actorId    String?
+  actorRole  String // CUSTOMER | WORKER | ADMIN | SYSTEM
+  note       String?
+  createdAt  DateTime       @default(now())
+
+  @@index([bookingId])
+}
+
+model Review {
+  id              String   @id @default(cuid())
+  bookingId       String   @unique // reviews only exist for completed bookings
+  booking         Booking  @relation(fields: [bookingId], references: [id])
+  authorId        String
+  author          User     @relation("ReviewAuthor", fields: [authorId], references: [id])
+  workerId        String
+  quality         Int
+  timeliness      Int
+  professionalism Int
+  communication   Int
+  value           Int
+  overall         Float
+  comment         String?
+  hidden          Boolean  @default(false) // admins can hide fraudulent reviews
+  createdAt       DateTime @default(now())
+
+  @@index([workerId])
+}
+
+// ---------- support & operations ----------
+
+model Complaint {
+  id          String          @id @default(cuid())
+  authorId    String
+  author      User            @relation("ComplaintAuthor", fields: [authorId], references: [id])
+  againstId   String?
+  against     User?           @relation("ComplaintAgainst", fields: [againstId], references: [id])
+  bookingId   String?
+  booking     Booking?        @relation(fields: [bookingId], references: [id])
+  type        ComplaintType
+  subject     String
+  description String
+  status      ComplaintStatus @default(OPEN)
+  resolution  String?
+  assignedToId String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([status])
+  @@index([authorId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     String // e.g. booking.requested
+  titleKey  String
+  bodyKey   String
+  params    Json?
+  entityType String?
+  entityId  String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+/// Audit trail for admin and security-relevant actions.
+model ActivityLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String // e.g. verification.approve
+  entityType String
+  entityId   String
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+}

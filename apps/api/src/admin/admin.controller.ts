@@ -1,0 +1,368 @@
+import { Body, Controller, Get, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import type { Prisma } from '@prisma/client';
+import { BookingAction, bookingActionSchema, ComplaintStatus } from '@buildom/shared';
+import { z } from 'zod';
+import { CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
+import { ActivityService, NotificationsService } from '../common/common.module';
+import { badRequest, notFound } from '../common/errors';
+import { PrismaService } from '../common/prisma.service';
+import { zod } from '../common/zod.pipe';
+import { BookingsService, recomputeRating } from '../marketplace/bookings.service';
+import { StorageService } from '../common/common.module';
+
+const page = {
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+};
+const usersQuery = z.object({
+  ...page,
+  role: z.enum(['CUSTOMER', 'WORKER', 'ADMIN', 'OPS']).optional(),
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'RESTRICTED']).optional(),
+  q: z.string().trim().max(100).optional(),
+});
+const statusBody = z.object({
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'RESTRICTED']),
+  reason: z.string().trim().min(3).max(500),
+});
+const verificationQuery = z.object({
+  ...page,
+  status: z.enum(['PENDING', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'NOT_SUBMITTED']).default('PENDING'),
+});
+const docReviewBody = z.object({
+  status: z.enum(['ACCEPTED', 'REJECTED']),
+  note: z.string().trim().max(500).optional(),
+});
+const verificationDecision = z
+  .object({
+    decision: z.enum(['APPROVE', 'REJECT', 'NEEDS_INFO']),
+    level: z.number().int().min(1).max(4).optional(),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .refine((d) => d.decision !== 'APPROVE' || (d.level ?? 0) >= 2, { message: 'level', path: ['level'] })
+  .refine((d) => d.decision === 'APPROVE' || d.note, { message: 'errors.required', path: ['note'] });
+const categoryBody = z.object({
+  slug: z.string().trim().regex(/^[a-z0-9-]+$/).min(2).max(40),
+  nameEn: z.string().trim().min(2).max(60),
+  nameNe: z.string().trim().min(1).max(60),
+  icon: z.string().trim().min(1).max(40),
+  active: z.boolean().default(true),
+  sortOrder: z.number().int().default(0),
+});
+const bookingsQuery = z.object({
+  ...page,
+  status: z.enum(['REQUESTED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'DISPUTED']).optional(),
+});
+const adminActionSchema = z.enum([BookingAction.CANCEL, BookingAction.RESOLVE_COMPLETED, BookingAction.RESOLVE_CANCELLED]);
+// ACTIVE = everything still needing staff: open, investigating or escalated.
+const complaintsQuery = z.object({ ...page, status: z.union([z.nativeEnum(ComplaintStatus), z.literal('ACTIVE')]).optional() });
+const complaintUpdate = z.object({
+  status: z.nativeEnum(ComplaintStatus),
+  resolution: z.string().trim().max(2000).optional(),
+  assignedToId: z.string().optional().nullable(),
+});
+
+const paged = (p: { page: number; pageSize: number }) => ({ skip: (p.page - 1) * p.pageSize, take: p.pageSize });
+
+/** Admin dashboard API. ADMIN and OPS (verification staff) both get in; some actions are ADMIN-only. */
+@Roles('ADMIN', 'OPS')
+@Controller('admin')
+export class AdminController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly activity: ActivityService,
+    private readonly notifications: NotificationsService,
+    private readonly bookings: BookingsService,
+    private readonly storage: StorageService,
+  ) {}
+
+  // ---------- overview (req. 8.1) ----------
+
+  @Get('stats')
+  async stats() {
+    const c = this.prisma;
+    const [customers, workers, verifiedWorkers, pendingVerification, bookingsByStatus, openComplaints, completedValue, activeCategories] =
+      await Promise.all([
+        c.user.count({ where: { role: 'CUSTOMER' } }),
+        c.user.count({ where: { role: 'WORKER' } }),
+        c.workerProfile.count({ where: { verificationLevel: { gte: 2 } } }),
+        c.workerProfile.count({ where: { verificationStatus: 'PENDING' } }),
+        c.booking.groupBy({ by: ['status'], _count: true }),
+        c.complaint.count({ where: { status: { in: ['OPEN', 'INVESTIGATING', 'ESCALATED'] } } }),
+        c.booking.aggregate({ where: { status: 'COMPLETED' }, _sum: { agreedAmount: true }, _avg: { agreedAmount: true } }),
+        c.serviceCategory.count({ where: { active: true } }),
+      ]);
+    const byStatus = Object.fromEntries(bookingsByStatus.map((b) => [b.status, b._count]));
+    return {
+      customers,
+      workers,
+      verifiedWorkers,
+      pendingVerification,
+      bookings: byStatus,
+      activeBookings: (byStatus.REQUESTED ?? 0) + (byStatus.CONFIRMED ?? 0) + (byStatus.IN_PROGRESS ?? 0),
+      openComplaints,
+      completedBookingValue: completedValue._sum.agreedAmount ?? 0,
+      averageBookingValue: Math.round(completedValue._avg.agreedAmount ?? 0),
+      activeCategories,
+    };
+  }
+
+  // ---------- users (req. 8.2) ----------
+
+  @Get('users')
+  async users(@Query(zod(usersQuery)) q: z.infer<typeof usersQuery>) {
+    const where: Prisma.UserWhereInput = {
+      ...(q.role ? { role: q.role } : {}),
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.q
+        ? { OR: [{ fullName: { contains: q.q, mode: 'insensitive' } }, { phone: { contains: q.q } }] }
+        : {}),
+    };
+    const [total, items] = await Promise.all([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        ...paged(q),
+        select: {
+          id: true, phone: true, fullName: true, role: true, status: true, createdAt: true,
+          workerProfile: { select: { id: true, verificationLevel: true, verificationStatus: true, ratingAvg: true, jobsCompleted: true } },
+        },
+      }),
+    ]);
+    return { total, items };
+  }
+
+  @Get('users/:id')
+  async user(@Param('id') id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true, phone: true, email: true, fullName: true, role: true, status: true, locale: true, createdAt: true,
+        addresses: true,
+        workerProfile: {
+          include: {
+            skills: { include: { category: { select: { nameEn: true } } } },
+            documents: { orderBy: { createdAt: 'desc' }, select: { id: true, type: true, mimeType: true, status: true, reviewNote: true, createdAt: true, reviewedAt: true } },
+            portfolio: true,
+          },
+        },
+        _count: { select: { customerBookings: true, complaints: true, complaintsAgainst: true } },
+      },
+    });
+    if (!user) throw notFound('User');
+    const history = await this.prisma.activityLog.findMany({
+      where: { OR: [{ entityId: id }, { entityId: user.workerProfile?.id ?? '-' }, { actorId: id }] },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: { actor: { select: { fullName: true, role: true } } },
+    });
+    return { ...user, history };
+  }
+
+  @Roles('ADMIN')
+  @Post('users/:id/status')
+  async setStatus(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(statusBody)) body: z.infer<typeof statusBody>) {
+    if (id === admin.id) throw badRequest('CANNOT_CHANGE_OWN_STATUS');
+    const user = await this.prisma.user.update({ where: { id }, data: { status: body.status } });
+    if (body.status === 'SUSPENDED') {
+      await this.prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    }
+    await this.activity.log(admin.id, `user.status.${body.status.toLowerCase()}`, 'User', id, { reason: body.reason });
+    return { id: user.id, status: user.status };
+  }
+
+  // ---------- verification (req. 8.3) ----------
+
+  @Get('verifications')
+  async verificationQueue(@Query(zod(verificationQuery)) q: z.infer<typeof verificationQuery>) {
+    const where = { verificationStatus: q.status };
+    const [total, items] = await Promise.all([
+      this.prisma.workerProfile.count({ where }),
+      this.prisma.workerProfile.findMany({
+        where,
+        orderBy: { updatedAt: 'asc' }, // oldest submissions first
+        ...paged(q),
+        include: {
+          user: { select: { id: true, fullName: true, phone: true, createdAt: true } },
+          skills: { include: { category: { select: { nameEn: true } } } },
+          documents: { select: { id: true, type: true, status: true, createdAt: true } },
+        },
+      }),
+    ]);
+    return { total, items };
+  }
+
+  /** Streams a private identity document. Every view is written to the audit log. */
+  @Get('documents/:id/file')
+  async documentFile(@CurrentUser() staff: AuthUser, @Param('id') id: string, @Res() res: Response) {
+    const doc = await this.prisma.verificationDocument.findUnique({ where: { id } });
+    if (!doc) throw notFound('Document');
+    await this.activity.log(staff.id, 'verification.document_viewed', 'VerificationDocument', id);
+    const buf = await this.storage.read(doc.fileKey);
+    res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', 'inline');
+    res.send(buf);
+  }
+
+  @Post('documents/:id/review')
+  async reviewDocument(@CurrentUser() staff: AuthUser, @Param('id') id: string, @Body(zod(docReviewBody)) body: z.infer<typeof docReviewBody>) {
+    const doc = await this.prisma.verificationDocument.update({
+      where: { id },
+      data: { status: body.status, reviewNote: body.note, reviewedById: staff.id, reviewedAt: new Date() },
+    });
+    await this.activity.log(staff.id, `verification.document_${body.status.toLowerCase()}`, 'VerificationDocument', id, { note: body.note });
+    return doc;
+  }
+
+  /** Approve (with a level), reject, or ask for more information. Levels: 2 ID, 3 skill, 4 Buildom Trusted. */
+  @Post('workers/:id/verification')
+  async decide(@CurrentUser() staff: AuthUser, @Param('id') workerId: string, @Body(zod(verificationDecision)) body: z.infer<typeof verificationDecision>) {
+    const w = await this.prisma.workerProfile.findUnique({ where: { id: workerId } });
+    if (!w) throw notFound('Worker');
+    if (body.level === 4) {
+      // Buildom Trusted (req. 5.2): verified skills, completed jobs, good ratings, no open complaints.
+      const openComplaints = await this.prisma.complaint.count({
+        where: { againstId: w.userId, status: { in: ['OPEN', 'INVESTIGATING', 'ESCALATED'] } },
+      });
+      if (w.verificationLevel < 3 || w.jobsCompleted < 5 || w.ratingAvg < 4 || openComplaints > 0) {
+        throw badRequest('NOT_ELIGIBLE_FOR_TRUSTED');
+      }
+    }
+    const data: Prisma.WorkerProfileUpdateInput =
+      body.decision === 'APPROVE'
+        ? { verificationStatus: 'APPROVED', verificationLevel: body.level, verifiedAt: new Date() }
+        : body.decision === 'REJECT'
+          ? { verificationStatus: 'REJECTED', verificationLevel: 1 }
+          : { verificationStatus: 'NEEDS_INFO' };
+    const updated = await this.prisma.workerProfile.update({ where: { id: workerId }, data });
+    await this.activity.log(staff.id, `verification.${body.decision.toLowerCase()}`, 'WorkerProfile', workerId, {
+      level: body.level,
+      previousLevel: w.verificationLevel,
+      note: body.note,
+    });
+    await this.notifications.notify(w.userId, `verification.${body.decision.toLowerCase()}`, {
+      entityType: 'WorkerProfile',
+      entityId: workerId,
+      params: { level: updated.verificationLevel, note: body.note ?? '' },
+    });
+    return { id: updated.id, verificationStatus: updated.verificationStatus, verificationLevel: updated.verificationLevel };
+  }
+
+  // ---------- categories (req. 8.6) ----------
+
+  @Get('categories')
+  categories() {
+    return this.prisma.serviceCategory.findMany({ orderBy: { sortOrder: 'asc' } });
+  }
+
+  @Roles('ADMIN')
+  @Post('categories')
+  async createCategory(@CurrentUser() admin: AuthUser, @Body(zod(categoryBody)) body: z.infer<typeof categoryBody>) {
+    const c = await this.prisma.serviceCategory.create({ data: body });
+    await this.activity.log(admin.id, 'category.create', 'ServiceCategory', c.id, body);
+    return c;
+  }
+
+  @Roles('ADMIN')
+  @Patch('categories/:id')
+  async updateCategory(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(categoryBody.partial())) body: Partial<z.infer<typeof categoryBody>>) {
+    const c = await this.prisma.serviceCategory.update({ where: { id }, data: body });
+    await this.activity.log(admin.id, 'category.update', 'ServiceCategory', id, body);
+    return c;
+  }
+
+  // ---------- bookings (req. 8.4) ----------
+
+  @Get('bookings')
+  async listBookings(@Query(zod(bookingsQuery)) q: z.infer<typeof bookingsQuery>) {
+    const where = q.status ? { status: q.status } : {};
+    const [total, items] = await Promise.all([
+      this.prisma.booking.count({ where }),
+      this.prisma.booking.findMany({
+        where,
+        orderBy: { updatedAt: 'desc' },
+        ...paged(q),
+        include: {
+          job: { select: { title: true, category: { select: { nameEn: true } } } },
+          customer: { select: { id: true, fullName: true, phone: true } },
+          worker: { select: { id: true, user: { select: { fullName: true, phone: true } } } },
+        },
+      }),
+    ]);
+    return { total, items };
+  }
+
+  @Get('bookings/:id')
+  booking(@CurrentUser() staff: AuthUser, @Param('id') id: string) {
+    return this.bookings.get(id, staff);
+  }
+
+  @Roles('ADMIN')
+  @Post('bookings/:id/actions/:action')
+  bookingAction(
+    @CurrentUser() admin: AuthUser,
+    @Param('id') id: string,
+    @Param('action', zod(adminActionSchema)) action: z.infer<typeof adminActionSchema>,
+    @Body(zod(bookingActionSchema)) body: z.infer<typeof bookingActionSchema>,
+  ) {
+    return this.bookings.act(id, action, admin, body.reason);
+  }
+
+  // ---------- complaints & disputes (req. 8.5) ----------
+
+  @Get('complaints')
+  async complaints(@Query(zod(complaintsQuery)) q: z.infer<typeof complaintsQuery>) {
+    const where: Prisma.ComplaintWhereInput =
+      q.status === 'ACTIVE'
+        ? { status: { in: ['OPEN', 'INVESTIGATING', 'ESCALATED'] } }
+        : q.status
+          ? { status: q.status }
+          : {};
+    const [total, items] = await Promise.all([
+      this.prisma.complaint.count({ where }),
+      this.prisma.complaint.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        ...paged(q),
+        include: {
+          author: { select: { id: true, fullName: true, role: true } },
+          against: { select: { id: true, fullName: true, role: true } },
+        },
+      }),
+    ]);
+    return { total, items };
+  }
+
+  @Patch('complaints/:id')
+  async updateComplaint(@CurrentUser() staff: AuthUser, @Param('id') id: string, @Body(zod(complaintUpdate)) body: z.infer<typeof complaintUpdate>) {
+    const c = await this.prisma.complaint.update({ where: { id }, data: body });
+    await this.activity.log(staff.id, `complaint.${body.status.toLowerCase()}`, 'Complaint', id, { resolution: body.resolution });
+    await this.notifications.notify(c.authorId, 'complaint.updated', { entityType: 'Complaint', entityId: id, params: { status: c.status } });
+    return c;
+  }
+
+  // ---------- fraud: hide fake reviews (req. 8.7) ----------
+
+  @Roles('ADMIN')
+  @Post('reviews/:id/hide')
+  async hideReview(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(z.object({ reason: z.string().trim().min(3) }))) body: { reason: string }) {
+    const review = await this.prisma.$transaction(async (tx) => {
+      const r = await tx.review.update({ where: { id }, data: { hidden: true } });
+      await recomputeRating(tx, r.workerId);
+      return r;
+    });
+    await this.activity.log(admin.id, 'review.hide', 'Review', id, { reason: body.reason });
+    return { id: review.id, hidden: true };
+  }
+
+  @Get('activity')
+  activityLog(@Query(zod(z.object(page))) q: { page: number; pageSize: number }) {
+    return this.prisma.activityLog.findMany({
+      orderBy: { createdAt: 'desc' },
+      ...paged(q),
+      include: { actor: { select: { fullName: true, role: true } } },
+    });
+  }
+}

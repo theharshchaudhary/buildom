@@ -1,0 +1,46 @@
+{
+  "name": "@buildom/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "db:start": "node scripts/dev-db.mjs",
+    "db:stop": "node scripts/dev-db-stop.mjs",
+    "demo-data": "node scripts/demo-data.mjs",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
+    "prisma:generate": "prisma generate",
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.mjs\""
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "@buildom/shared": "0.1.0",
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/jwt": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/schedule": "^6.0.0",
+    "@prisma/client": "^6.10.0",
+    "bcryptjs": "^3.0.0",
+    "helmet": "^8.0.0",
+    "multer": "^2.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@types/express": "^5.0.0",
+    "@types/multer": "^1.4.12",
+    "@types/node": "^22.0.0",
+    "embedded-postgres": "^17.5.0-beta.15",
+    "prisma": "^6.10.0",
+    "typescript": "~5.8.0"
+  }
+}
