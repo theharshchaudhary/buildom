@@ -12,3 +12,6 @@ apps/api/uploads/
 coverage/
 npm-debug.log*
 .DS_Store
+
+# deploy bundles (deploy/assemble-api.mjs)
+bundle/

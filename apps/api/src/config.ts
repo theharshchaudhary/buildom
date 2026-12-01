@@ -17,6 +17,12 @@ export const config = {
   smsProvider: (process.env.SMS_PROVIDER ?? 'console') as 'console' | 'sparrow',
   sparrowToken: process.env.SPARROW_SMS_TOKEN ?? '',
   sparrowFrom: process.env.SPARROW_SMS_FROM ?? '',
+  /**
+   * DEMO ONLY: lets a production deployment use console SMS and hand the OTP code
+   * back to the app, for testing with friends before an SMS provider exists.
+   * Anyone can then sign up with any number. Never enable for a public launch.
+   */
+  demoAllowConsoleOtp: process.env.DEMO_ALLOW_CONSOLE_OTP === 'true',
   uploadDir: process.env.UPLOAD_DIR ?? './uploads',
   providerResponseHours: Number(process.env.PROVIDER_RESPONSE_HOURS ?? 24),
   corsOrigins: (process.env.CORS_ORIGINS ?? '')
@@ -34,6 +40,12 @@ export const config = {
 if (config.isProd && config.jwtAccessSecret.startsWith('dev-')) {
   throw new Error('Refusing to start in production with dev JWT secrets');
 }
-if (config.isProd && config.smsProvider === 'console') {
-  throw new Error('SMS_PROVIDER=console would print OTPs to logs; configure a real provider in production');
+if (config.isProd && config.smsProvider === 'console' && !config.demoAllowConsoleOtp) {
+  throw new Error(
+    'SMS_PROVIDER=console would print OTPs to logs; configure a real provider in production ' +
+      '(or set DEMO_ALLOW_CONSOLE_OTP=true for a private test deployment).',
+  );
+}
+if (config.isProd && config.demoAllowConsoleOtp) {
+  console.warn('[security] DEMO_ALLOW_CONSOLE_OTP is on: OTP codes are returned to clients. Test deployments only.');
 }

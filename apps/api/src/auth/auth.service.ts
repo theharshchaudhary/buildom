@@ -63,7 +63,8 @@ export class AuthService {
     });
     await this.sms.send(phone, `Your Buildom code is ${code}. It expires in ${ttlMinutes} minutes. Do not share it.`);
 
-    const devCode = config.smsProvider === 'console' && !config.isProd ? code : undefined;
+    const devCode =
+      config.smsProvider === 'console' && (!config.isProd || config.demoAllowConsoleOtp) ? code : undefined;
     return { sentTo: phone, cooldownSeconds: resendCooldownSeconds, ...(devCode ? { devCode } : {}) };
   }
 

@@ -1,0 +1,78 @@
+name: Deploy API
+
+# Deploys the Buildom API to the cPanel host (buildom-api.harshchaudhary.com.np).
+# The host has no SSH: code goes up over FTPS, and the Passenger wrapper
+# (deploy/api-app.js) runs migrations and the seed at boot, because the database
+# only listens on localhost. Dependencies are installed on the server.
+# Secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'packages/shared/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+
+# Two FTPS syncs racing would interleave files.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared package
+        run: npm run build:shared
+
+      - name: Build API
+        working-directory: apps/api
+        run: |
+          npx prisma generate
+          npx nest build
+
+      - name: Assemble bundle
+        run: node deploy/assemble-api.mjs
+
+      # Only the lockfile travels, so the server's install matches what CI resolved.
+      - name: Production lockfile
+        working-directory: bundle/api
+        run: npm install --omit=dev --no-workspaces --package-lock-only --no-audit --no-fund
+
+      # .env and uploads/ exist only on the server; the sync never deletes files it didn't upload.
+      - name: Deploy over FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./bundle/api/
+          server-dir: buildom-api/
+          state-name: .ftp-deploy-api.json
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+
+      - name: Flag dependency changes
+        run: |
+          if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qE '^(apps/api/package\.json|packages/shared/package\.json|package-lock\.json)$'; then
+            echo "::warning::Dependencies changed. Run install-modules in cPanel Terminal: cloudlinux-selector install-modules --json --interpreter nodejs --app-root apps/buildom-api"
+          fi
