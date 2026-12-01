@@ -5,11 +5,12 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
-import { useAddresses, useProvider } from '../../lib/queries';
+import { useProvider } from '../../lib/queries';
 import type { Booking } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
 import { useLocation } from '../../lib/useLocation';
 import { Chip } from '../../ui/Chip';
+import { LocationPicker, type LocationValue } from '../../ui/LocationPicker';
 import { Avatar, Button, ErrorBanner, Row, Screen, Text, TextField, VerificationBadge, colors, spacing } from '../../ui';
 import { mediaUrl } from '../../lib/api';
 
@@ -27,7 +28,6 @@ export default function RequestBooking() {
   const { t, name, locale } = useI18n();
   const qc = useQueryClient();
   const provider = useProvider(workerId);
-  const addresses = useAddresses();
   const location = useLocation();
 
   const [categoryId, setCategoryId] = useState<string>();
@@ -35,9 +35,7 @@ export default function RequestBooking() {
   const [description, setDescription] = useState('');
   const [dayIndex, setDayIndex] = useState<number>();
   const [slot, setSlot] = useState<(typeof SLOTS)[number]['key']>();
-  const [addressId, setAddressId] = useState<string>();
-  const [addressText, setAddressText] = useState('');
-  const [useGps, setUseGps] = useState(false);
+  const [loc, setLoc] = useState<LocationValue>({ addressText: '' });
   const [budget, setBudget] = useState('');
   const { fieldErrors, formError, submitting, submit } = useApiForm();
   const [whenMissing, setWhenMissing] = useState(false);
@@ -69,7 +67,7 @@ export default function RequestBooking() {
   const onSubmit = () => {
     // Validate every field in one go; a missing day/time is reported next to the time picker.
     setWhenMissing(!scheduledAt);
-    const coords = useGps && location.coords ? { lat: location.coords.lat, lng: location.coords.lng } : {};
+    const coords = loc.coords ? { lat: loc.coords.lat, lng: loc.coords.lng } : {};
     return submit(
       directBookingSchema,
       {
@@ -77,8 +75,8 @@ export default function RequestBooking() {
         categoryId: chosenCategory ?? '',
         title,
         description,
-        addressId,
-        addressText: addressText.trim() || undefined,
+        addressId: loc.addressId,
+        addressText: loc.addressText.trim() || undefined,
         ...coords,
         scheduledAt: scheduledAt ?? new Date(Date.now() + 86400_000),
         preferredDate: scheduledAt,
@@ -170,33 +168,7 @@ export default function RequestBooking() {
       </Section>
 
       <Section label={t('job.location')} error={fieldErrors.addressText}>
-        {addresses.data?.length ? (
-          <Row gap={spacing.sm} style={{ flexWrap: 'wrap', marginBottom: spacing.sm }}>
-            {addresses.data.map((a) => (
-              <Chip
-                key={a.id}
-                icon="home-outline"
-                label={a.label}
-                sublabel={a.area ?? a.city}
-                selected={addressId === a.id}
-                onPress={() => setAddressId(addressId === a.id ? undefined : a.id)}
-              />
-            ))}
-          </Row>
-        ) : null}
-        <Chip
-          icon={useGps && location.coords ? 'checkmark-circle' : 'locate-outline'}
-          label={useGps && location.coords ? t('booking.locationAdded') : t('job.useCurrentLocation')}
-          selected={useGps && !!location.coords}
-          onPress={async () => {
-            if (useGps) return setUseGps(false);
-            if (!location.coords) await location.request();
-            setUseGps(true); // shows as added once coordinates arrive
-          }}
-        />
-        <View style={{ marginTop: spacing.sm }}>
-          <TextField placeholder={t('job.enterAddress')} value={addressText} onChangeText={setAddressText} maxLength={250} />
-        </View>
+        <LocationPicker value={loc} onChange={setLoc} location={location} />
       </Section>
 
       <TextField

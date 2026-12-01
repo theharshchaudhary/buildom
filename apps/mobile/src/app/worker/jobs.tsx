@@ -1,14 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { FlatList, RefreshControl, View } from 'react-native';
+import { router, type Href } from 'expo-router';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { useWorkerFeed, useWorkerSelf } from '../../lib/queries';
-import { Card, EmptyState, Row, Text, colors, radius, spacing, type IconName } from '../../ui';
+import { useWorkerFeed, useWorkerSelf, type WorkerSelf } from '../../lib/queries';
+import { JobCard } from '../../ui/JobCard';
 import { VerificationStatusCard } from '../../ui/VerificationStatusCard';
+import { Card, EmptyState, Text, colors, radius, spacing } from '../../ui';
 
-/** Worker home: verification status until approved, then the feed of matching open jobs. */
+const ID_TYPES = ['CITIZENSHIP', 'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENSE'];
+
+/** Worker home: a setup checklist until verified, then matching open jobs. */
 export default function WorkerJobs() {
-  const { t, name, npr } = useI18n();
+  const { t } = useI18n();
+  const { user } = useAuth();
   const self = useWorkerSelf();
   const feed = useWorkerFeed();
   const verified = feed.data?.verified ?? false;
@@ -16,54 +22,95 @@ export default function WorkerJobs() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       <FlatList
-        data={verified ? feed.data?.items ?? [] : []}
+        data={verified ? (feed.data?.items ?? []) : []}
         keyExtractor={(j) => j.id}
-        contentContainerStyle={{ padding: spacing.xl, gap: spacing.md }}
+        contentContainerStyle={{ padding: spacing.xl, gap: spacing.md, flexGrow: 1 }}
         refreshControl={
           <RefreshControl
             refreshing={feed.isRefetching}
             onRefresh={() => {
-              feed.refetch();
-              self.refetch();
+              void feed.refetch();
+              void self.refetch();
             }}
             tintColor={colors.primary}
           />
         }
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <Text variant="h1" color={colors.primary}>
-              {t('tabs.jobs')}
-            </Text>
-            {self.data && !verified ? <VerificationStatusCard profile={self.data} /> : null}
+            <View>
+              <Text variant="h1" color={colors.primary}>
+                {t('home.greeting', { name: user?.fullName.split(' ')[0] ?? '' })}
+              </Text>
+              <Text color={colors.textMuted}>{verified ? t('job.nearYou') : t('worker.getStarted')}</Text>
+            </View>
+            {self.data && !verified ? <Setup profile={self.data} /> : null}
           </View>
         }
-        renderItem={({ item: j }) => (
-          <Card style={{ gap: spacing.sm }}>
-            <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
-              <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name={j.category.icon as IconName} size={20} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="h3">{j.title}</Text>
-                <Text variant="caption" color={colors.textMuted}>
-                  {name(j.category)}
-                  {j.addressText ? ` · ${j.addressText}` : ''}
-                  {j.distanceKm !== null ? ` · ${t('common.km', { value: j.distanceKm })}` : ''}
-                </Text>
-              </View>
-            </Row>
-            <Text numberOfLines={2} color={colors.textMuted}>
-              {j.description}
-            </Text>
-            {j.budgetMax ? (
-              <Text variant="label" color={colors.primary}>
-                {npr(j.budgetMax)}
-              </Text>
-            ) : null}
-          </Card>
-        )}
+        renderItem={({ item }) => <JobCard job={item} showDescription />}
         ListEmptyComponent={verified && !feed.isLoading ? <EmptyState icon="briefcase-outline" message={t('job.noOpenJobs')} /> : undefined}
       />
     </SafeAreaView>
+  );
+}
+
+function Setup({ profile: p }: { profile: WorkerSelf }) {
+  const { t } = useI18n();
+  const profileDone = p.categoryIds.length > 0 && !!p.city;
+  const idDone = p.documents.some((d) => ID_TYPES.includes(d.type) && d.status !== 'REJECTED');
+  const sent = ['PENDING', 'APPROVED'].includes(p.verificationStatus);
+  const steps: { label: string; done: boolean; href: Href }[] = [
+    { label: t('worker.step1'), done: profileDone, href: '/work-profile' },
+    { label: t('worker.step2'), done: idDone, href: '/verification' },
+    { label: t('worker.step3'), done: sent, href: '/verification' },
+  ];
+  const next = steps.findIndex((s) => !s.done);
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      {p.verificationStatus !== 'NOT_SUBMITTED' ? <VerificationStatusCard profile={p} /> : null}
+      {!sent ? (
+        <Card style={{ padding: 0, overflow: 'hidden' }}>
+          {steps.map((s, i) => (
+            <Pressable
+              key={s.label}
+              onPress={() => router.push(s.href)}
+              accessibilityRole="button"
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.md,
+                padding: spacing.lg,
+                backgroundColor: pressed ? colors.surfaceMuted : i === next ? colors.accentSoft : colors.surface,
+                borderBottomWidth: i < steps.length - 1 ? 1 : 0,
+                borderBottomColor: colors.border,
+              })}
+            >
+              <View
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: radius.pill,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: s.done ? colors.success : i === next ? colors.accent : colors.surfaceMuted,
+                }}
+              >
+                {s.done ? (
+                  <Ionicons name="checkmark" size={16} color="#fff" />
+                ) : (
+                  <Text variant="label" color={i === next ? '#fff' : colors.textMuted}>
+                    {String(i + 1)}
+                  </Text>
+                )}
+              </View>
+              <Text variant="bodyStrong" color={s.done ? colors.textMuted : colors.text} style={{ flex: 1, textDecorationLine: s.done ? 'line-through' : 'none' }}>
+                {s.label}
+              </Text>
+              {!s.done ? <Ionicons name="chevron-forward" size={18} color={i === next ? colors.accentText : colors.textSubtle} /> : null}
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
+    </View>
   );
 }

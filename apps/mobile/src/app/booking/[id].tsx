@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { BookingAction } from '@buildom/shared';
 import { reviewSchema } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 import { api, ApiError, mediaUrl } from '../../lib/api';
@@ -151,6 +151,13 @@ export default function BookingScreen() {
           </Row>
         </Card>
       ) : null}
+
+      <Button
+        title={t('support.title')}
+        kind="ghost"
+        icon="help-buoy-outline"
+        onPress={() => router.push({ pathname: '/support', params: { bookingId: b.id, title: b.job.title } })}
+      />
 
       {/* History */}
       <View style={{ gap: spacing.sm }}>

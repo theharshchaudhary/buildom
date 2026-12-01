@@ -1,18 +1,27 @@
+import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { View } from 'react-native';
-import { api } from '../lib/api';
+import { Pressable, View } from 'react-native';
+import { api, mediaUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { LanguageToggle } from './LanguageToggle';
-import { Avatar, Button, Card, Row, Screen, Text, colors, spacing } from './index';
+import { MenuGroup, MenuRow } from './MenuRow';
+import { Avatar, Screen, Text, colors, radius, shadows, spacing } from './index';
 
-/** Account tab for both roles: identity, language, log out. Role-specific sections go in `children`. */
-export function AccountScreen({ children }: { children?: ReactNode }) {
+interface Me {
+  fullName: string;
+  phone: string;
+  avatarUrl: string | null;
+}
+
+/** Account tab for both roles. Role-specific rows go in `children` as a MenuGroup. */
+export function AccountScreen({ children, badge }: { children?: ReactNode; badge?: ReactNode }) {
   const { user, signOut, updateUser } = useAuth();
   const { t, locale } = useI18n();
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('GET', '/me') });
 
-  // When the language is switched here, save it on the account too, so SMS and
-  // notifications can use it later. Skips the first render.
+  // When the language is switched here, save it on the account too (skip first render).
   const mounted = useRef(false);
   useEffect(() => {
     if (!mounted.current) {
@@ -25,28 +34,41 @@ export function AccountScreen({ children }: { children?: ReactNode }) {
   }, [locale]);
 
   if (!user) return null;
+  const phone = user.phone.replace(/^\+977(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
+
   return (
     <Screen edges={['top']}>
-      <Text variant="h1" color={colors.primary}>
-        {t('tabs.profile')}
-      </Text>
-      <Card>
-        <Row gap={spacing.lg}>
-          <Avatar name={user.fullName} size={60} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="h2">{user.fullName}</Text>
-            <Text color={colors.textMuted}>{user.phone}</Text>
-          </View>
-        </Row>
-      </Card>
+      <Pressable
+        onPress={() => router.push('/edit-profile')}
+        accessibilityRole="button"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg, backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.lg, ...shadows.card }}
+      >
+        <Avatar uri={mediaUrl(me.data?.avatarUrl)} name={user.fullName} size={64} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="h2">{user.fullName}</Text>
+          <Text color={colors.textMuted}>{phone}</Text>
+          {badge}
+        </View>
+        <Text variant="label" color={colors.primary}>
+          {t('common.edit')}
+        </Text>
+      </Pressable>
+
       {children}
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Text variant="bodyStrong">{t('common.language')}</Text>
-          <LanguageToggle />
-        </Row>
-      </Card>
-      <Button title={t('auth.logout')} kind="outline" icon="log-out-outline" onPress={signOut} />
+
+      <MenuGroup title={t('profile.sectionAccount')}>
+        <MenuRow icon="notifications-outline" label={t('profile.notifications')} onPress={() => router.push('/notifications')} />
+        {user.role === 'CUSTOMER' ? <MenuRow icon="location-outline" label={t('address.title')} onPress={() => router.push('/addresses')} /> : null}
+        <MenuRow icon="help-buoy-outline" label={t('support.title')} onPress={() => router.push('/support')} />
+        <MenuRow icon="language-outline" label={t('common.language')} right={<LanguageToggle />} last />
+      </MenuGroup>
+
+      <MenuGroup>
+        <MenuRow icon="log-out-outline" label={t('auth.logout')} tone="danger" onPress={signOut} last />
+      </MenuGroup>
+      <Text variant="caption" color={colors.textSubtle} style={{ textAlign: 'center' }}>
+        Buildom · {t('common.tagline')}
+      </Text>
     </Screen>
   );
 }

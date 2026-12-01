@@ -237,6 +237,13 @@ export class AdminController {
           ? { verificationStatus: 'REJECTED', verificationLevel: 1 }
           : { verificationStatus: 'NEEDS_INFO' };
     const updated = await this.prisma.workerProfile.update({ where: { id: workerId }, data });
+    if (body.decision === 'APPROVE') {
+      // Approval covers the documents staff just reviewed; anything still pending is accepted with it.
+      await this.prisma.verificationDocument.updateMany({
+        where: { workerId, status: 'PENDING' },
+        data: { status: 'ACCEPTED', reviewedById: staff.id, reviewedAt: new Date() },
+      });
+    }
     await this.activity.log(staff.id, `verification.${body.decision.toLowerCase()}`, 'WorkerProfile', workerId, {
       level: body.level,
       previousLevel: w.verificationLevel,

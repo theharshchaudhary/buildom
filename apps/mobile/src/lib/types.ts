@@ -117,3 +117,53 @@ export interface Address {
   lng: number | null;
   isDefault: boolean;
 }
+
+export type JobStatus = 'OPEN' | 'BOOKED' | 'CLOSED' | 'CANCELLED';
+
+export interface Job {
+  id: string;
+  customerId: string;
+  title: string;
+  description: string;
+  status: JobStatus;
+  addressText: string | null;
+  lat: number | null;
+  lng: number | null;
+  preferredDate: string | null;
+  preferredTimeSlot: 'MORNING' | 'AFTERNOON' | 'EVENING' | 'ANY';
+  budgetMin: number | null;
+  budgetMax: number | null;
+  targetWorkerId: string | null;
+  attachmentUrls: (string | null)[];
+  createdAt: string;
+  category: { id?: string; nameEn: string; nameNe: string; icon: string };
+  quoteCount?: number;
+  bookings?: { id: string; status: string }[];
+}
+
+export interface JobQuote {
+  id: string;
+  amount: number;
+  message: string | null;
+  estimatedDuration: string | null;
+  status: 'SUBMITTED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
+  createdAt: string;
+  worker: {
+    id: string;
+    fullName: string;
+    avatarUrl: string | null;
+    verificationLevel: number;
+    ratingAvg: number;
+    ratingCount: number;
+    jobsCompleted: number;
+    experienceYears: number;
+  };
+}
+
+export interface MyQuote {
+  id: string;
+  amount: number;
+  status: JobQuote['status'];
+  createdAt: string;
+  job: { id: string; title: string; status: JobStatus; category: { nameEn: string; nameNe: string } };
+}

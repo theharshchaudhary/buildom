@@ -149,12 +149,17 @@ export class JobsService {
   }
 
   async get(jobId: string, user: AuthUser) {
-    const job = await this.prisma.job.findUnique({
+    const found = await this.prisma.job.findUnique({
       where: { id: jobId },
-      include: { category: { select: { id: true, nameEn: true, nameNe: true, icon: true } } },
+      include: {
+        category: { select: { id: true, nameEn: true, nameNe: true, icon: true } },
+        bookings: { select: { id: true, status: true }, orderBy: { createdAt: 'desc' } },
+      },
     });
-    if (!job) throw notFound('Job');
-    if (user.role === 'ADMIN' || user.role === 'OPS' || job.customerId === user.id) return this.present(job);
+    if (!found) throw notFound('Job');
+    // Bookings on the job are for the customer and staff only.
+    const { bookings, ...job } = found;
+    if (user.role === 'ADMIN' || user.role === 'OPS' || job.customerId === user.id) return { ...this.present(job), bookings };
     if (user.role === 'WORKER') {
       const w = await this.prisma.workerProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
       const visible =

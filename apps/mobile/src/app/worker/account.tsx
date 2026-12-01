@@ -1,29 +1,38 @@
+import { router } from 'expo-router';
 import { useI18n } from '../../lib/i18n';
 import { useWorkerSelf } from '../../lib/queries';
 import { AccountScreen } from '../../ui/AccountScreen';
-import { Card, Rating, Row, Text, VerificationBadge, colors, spacing } from '../../ui';
+import { MenuGroup, MenuRow } from '../../ui/MenuRow';
+import { Rating, Row, VerificationBadge, spacing } from '../../ui';
 
 export default function WorkerAccount() {
   const { t } = useI18n();
   const self = useWorkerSelf();
   const p = self.data;
+  const verified = p?.verificationStatus === 'APPROVED';
   return (
-    <AccountScreen>
-      {p ? (
-        <Card style={{ gap: spacing.sm }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Text color={colors.textMuted}>{t(`provider.level${p.verificationLevel}`)}</Text>
+    <AccountScreen
+      badge={
+        p ? (
+          <Row gap={spacing.sm} style={{ marginTop: 2 }}>
             <VerificationBadge level={p.verificationLevel} />
+            {p.ratingCount ? <Rating value={p.ratingAvg} count={p.ratingCount} /> : null}
           </Row>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Text color={colors.textMuted}>{t('provider.reviews', { count: p.ratingCount })}</Text>
-            <Rating value={p.ratingAvg} />
-          </Row>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Text color={colors.textMuted}>{t('provider.jobsDone', { count: p.jobsCompleted })}</Text>
-          </Row>
-        </Card>
-      ) : null}
+        ) : null
+      }
+    >
+      <MenuGroup title={t('profile.sectionWork')}>
+        <MenuRow icon="construct-outline" label={t('worker.profileTitle')} hint={p?.isAvailable ? t('worker.available') : undefined} onPress={() => router.push('/work-profile')} />
+        <MenuRow
+          icon="shield-checkmark-outline"
+          label={t('worker.docsTitle')}
+          hint={p ? t(`provider.level${p.verificationLevel}`) : undefined}
+          tone={verified ? 'default' : 'attention'}
+          onPress={() => router.push('/verification')}
+        />
+        <MenuRow icon="images-outline" label={t('worker.portfolioTitle')} hint={p?.portfolio.length ? `${p.portfolio.length}` : undefined} onPress={() => router.push('/portfolio')} />
+        <MenuRow icon="pricetags-outline" label={t('worker.myQuotes')} onPress={() => router.push('/my-quotes')} last />
+      </MenuGroup>
     </AccountScreen>
   );
 }

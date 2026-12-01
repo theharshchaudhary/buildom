@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
-import type { Address, Booking, BookingDetail, Category, Paged, ProviderCard, WorkerFeedJob } from './types';
+import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MyQuote, Paged, ProviderCard, WorkerFeedJob } from './types';
 
 export const useCategories = () =>
   useQuery({ queryKey: ['categories'], queryFn: () => api<Category[]>('GET', '/categories', { auth: false }), staleTime: 10 * 60_000 });
@@ -54,6 +54,12 @@ export interface WorkerSelf {
   ratingCount: number;
   jobsCompleted: number;
   documents: { id: string; type: string; status: string; reviewNote: string | null }[];
+  specializations: string[];
+  bio: string | null;
+  baseLat: number | null;
+  baseLng: number | null;
+  serviceRadiusKm: number;
+  portfolio: { id: string; title: string; description: string | null; mediaUrls: (string | null)[] }[];
 }
 
 export const useWorkerSelf = () =>
@@ -64,3 +70,10 @@ export const useBooking = (id: string) =>
 
 export const useAddresses = () =>
   useQuery({ queryKey: ['addresses'], queryFn: () => api<Address[]>('GET', '/me/addresses') });
+
+export const useMyJobs = () => useQuery({ queryKey: ['my-jobs'], queryFn: () => api<Job[]>('GET', '/jobs/mine') });
+export const useJob = (id: string) => useQuery({ queryKey: ['job', id], queryFn: () => api<Job>('GET', `/jobs/${id}`) });
+export const useJobQuotes = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: ['job-quotes', id], queryFn: () => api<JobQuote[]>('GET', `/jobs/${id}/quotes`), enabled });
+export const useMyQuotes = (enabled = true) =>
+  useQuery({ queryKey: ['my-quotes'], queryFn: () => api<MyQuote[]>('GET', '/worker/quotes'), enabled });

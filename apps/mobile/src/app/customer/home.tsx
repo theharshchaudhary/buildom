@@ -1,9 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../lib/api';
 import { useBookings, useCategories, useProviders } from '../../lib/queries';
 import { useLocation } from '../../lib/useLocation';
 import { BookingCard } from '../../ui/BookingCard';
@@ -19,20 +23,37 @@ export default function Home() {
   const top = useProviders({ sort: 'best', pageSize: 6, ...(coords ?? {}) });
   const active = useBookings('active');
   const firstName = user?.fullName.split(' ')[0] ?? '';
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  const notes = useQuery({ queryKey: ['notifications-bell'], queryFn: () => api<{ readAt: string | null }[]>('GET', '/me/notifications') });
+  const unread = (notes.data ?? []).some((n) => !n.readAt);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {/* White status bar icons over the navy header, only while this tab is showing. */}
+      {focused ? <StatusBar style="light" /> : null}
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxxl }}>
         {/* Header band */}
         <View style={styles.header}>
           <SafeAreaView edges={['top']}>
             <View style={{ padding: spacing.xl, gap: spacing.lg }}>
-              <View style={{ gap: 2 }}>
-                <Text variant="h1" color={colors.textOnDark}>
-                  {t('home.greeting', { name: firstName })}
-                </Text>
-                <Text color={colors.primarySoft}>{t('home.whereTo')}</Text>
-              </View>
+              <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <View style={{ gap: 2, flex: 1 }}>
+                  <Text variant="h1" color={colors.textOnDark}>
+                    {t('home.greeting', { name: firstName })}
+                  </Text>
+                  <Text color={colors.primarySoft}>{t('home.whereTo')}</Text>
+                </View>
+                <Pressable onPress={() => router.push('/notifications')} accessibilityRole="button" accessibilityLabel={t('profile.notifications')} hitSlop={8} style={styles.bell}>
+                  <Ionicons name="notifications-outline" size={22} color={colors.textOnDark} />
+                  {unread ? <View style={styles.dot} /> : null}
+                </Pressable>
+              </Row>
               <Pressable onPress={() => router.push('/search')} style={styles.search} accessibilityRole="search">
                 <Ionicons name="search" size={18} color={colors.textMuted} />
                 <Text color={colors.textSubtle}>{t('home.searchPlaceholder')}</Text>
@@ -45,9 +66,25 @@ export default function Home() {
           {/* Build / Fix / Manage */}
           <Row gap={spacing.md} style={{ alignItems: 'stretch' }}>
             <EntryCard icon="business-outline" title={t('home.build')} hint={t('home.buildHint')} soon={t('home.comingSoon')} />
-            <EntryCard icon="construct" title={t('home.fix')} hint={t('home.fixHint')} highlight onPress={() => router.push('/search')} />
+            <EntryCard icon="construct" title={t('home.fix')} hint={t('home.fixHint')} highlight onPress={() => router.push('/post-job')} />
             <EntryCard icon="clipboard-outline" title={t('home.manage')} hint={t('home.manageHint')} soon={t('home.comingSoon')} />
           </Row>
+
+          {/* Post a job */}
+          <Pressable onPress={() => router.push('/post-job')} accessibilityRole="button" style={styles.postJob}>
+            <View style={styles.postIcon}>
+              <Ionicons name="megaphone" size={22} color={colors.onAccent} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="h3" color={colors.primary}>
+                {t('home.postJob')}
+              </Text>
+              <Text variant="caption" color={colors.textMuted}>
+                {t('home.postJobHint')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+          </Pressable>
 
           {/* Categories */}
           <View style={{ gap: spacing.md }}>
@@ -191,6 +228,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  bell: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 9, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.primary },
+  postJob: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accent + '55',
+  },
+  postIcon: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   locationHint: {
     alignSelf: 'flex-start',
     backgroundColor: colors.primarySoft,

@@ -120,6 +120,12 @@ export class UsersController {
     });
   }
 
+  @Post('notifications/read-all')
+  async markAllRead(@CurrentUser() u: AuthUser) {
+    await this.prisma.notification.updateMany({ where: { userId: u.id, readAt: null }, data: { readAt: new Date() } });
+    return { ok: true };
+  }
+
   @Post('notifications/:id/read')
   async markRead(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     await this.prisma.notification.updateMany({ where: { id, userId: u.id }, data: { readAt: new Date() } });

@@ -14,9 +14,12 @@ export function useLocation() {
   const [coords, setCoords] = useState<Coords | null>(null);
   const [status, setStatus] = useState<'unknown' | 'granted' | 'denied'>('unknown');
 
-  const read = useCallback(async () => {
+  const read = useCallback(async (): Promise<Coords | null> => {
     const pos = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-    if (pos) setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    if (!pos) return null;
+    const c = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    setCoords(c);
+    return c;
   }, []);
 
   useEffect(() => {
@@ -30,10 +33,11 @@ export function useLocation() {
       .catch(() => {});
   }, [read]);
 
-  const request = useCallback(async () => {
+  /** Asks for permission if needed and returns the position, or null if refused. */
+  const request = useCallback(async (): Promise<Coords | null> => {
     const p = await Location.requestForegroundPermissionsAsync();
     setStatus(p.granted ? 'granted' : 'denied');
-    if (p.granted) await read();
+    return p.granted ? read().catch(() => null) : null;
   }, [read]);
 
   return { coords, status, request };
