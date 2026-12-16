@@ -22,7 +22,8 @@ async function bootstrap() {
     dotfiles: 'deny',
   });
 
-  await app.listen(config.port, '0.0.0.0');
+  // HOST=127.0.0.1 on the server, so only nginx can reach it.
+  await app.listen(config.port, process.env.HOST ?? '0.0.0.0');
   console.log(`Buildom API on http://localhost:${config.port}/api/v1`);
 }
 bootstrap();
