@@ -62,53 +62,11 @@ jobs:
           path: buildom.apk
           retention-days: 14
 
-
-  # Installs that APK on a cloud Android phone, logs in and walks the main
-  # screens. Screenshots are attached to the run.
   try-on-android:
     needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        role: [customer, worker]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: buildom-apk
-
-      - name: Allow hardware acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Install Maestro
-        run: |
-          curl -fsSL https://get.maestro.mobile.dev | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-
-      - name: Walk through the app
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          script: |
-            adb install buildom.apk
-            maestro test --debug-output shots/debug .maestro/${{ matrix.role }}.yaml || (adb logcat -d -t 400 > logcat.txt; adb exec-out screencap -p > failed.png; exit 1)
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: android-${{ matrix.role }}
-          path: |
-            *.png
-            logcat.txt
-            shots
-          retention-days: 14
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/try-android.yml
+    with:
+      run_id: ${{ github.run_id }}

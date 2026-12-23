@@ -1,0 +1,80 @@
+name: Try the APK on Android
+
+# Installs an APK built by android-apk.yml on a cloud Android phone, logs in
+# with the demo accounts and walks the main screens. Screenshots are attached.
+# It runs after every APK build, or on an earlier build with:
+#   gh workflow run try-android.yml -f run_id=<id of the APK run>
+
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The Android APK run to take the APK from
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [customer, worker]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: buildom-apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      # hide_error_dialogs: the phone's own launcher is slow on these machines
+      # and its "isn't responding" popup would cover the app.
+      - name: Walk through the app
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb install buildom.apk
+            maestro test --test-output-dir shots .maestro/${{ matrix.role }}.yaml || (adb logcat -d -t 3000 > logcat.txt; adb exec-out screencap -p > failed.png; exit 1)
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.role }}
+          path: |
+            *.png
+            logcat.txt
+            shots
+          include-hidden-files: true
+          retention-days: 14
