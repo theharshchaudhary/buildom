@@ -14,6 +14,7 @@ import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '@buildom/shared';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { ContentProvider } from '../lib/content';
 import { I18nProvider, useI18n } from '../lib/i18n';
 import { usePush } from '../lib/push';
 import { usePublicConfig } from '../lib/queries';
@@ -70,11 +71,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <I18nProvider>
-          <AuthProvider>
-            <Root />
-          </AuthProvider>
-        </I18nProvider>
+        <ContentProvider>
+          <I18nProvider>
+            <AuthProvider>
+              <Root />
+            </AuthProvider>
+          </I18nProvider>
+        </ContentProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { ProductCategory, ProviderType } from '@buildom/shared';
+import type { ProviderType } from '@buildom/shared';
 import { api } from './api';
 import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MaterialOrder, MyQuote, MyShop, Paged, ProductCard, ProjectDetail, ProjectSummary, ProviderCard, Shop, WorkerFeedJob } from './types';
 
@@ -119,7 +119,7 @@ export const useProjects = (enabled = true) =>
   useQuery({ queryKey: ['projects'], queryFn: () => api<ProjectSummary[]>('GET', '/projects'), enabled });
 export const useProject = (id: string) => useQuery({ queryKey: ['project', id], queryFn: () => api<ProjectDetail>('GET', `/projects/${id}`) });
 
-export const useProducts = (params: { q?: string; category?: ProductCategory; sort?: 'new' | 'price'; lat?: number; lng?: number }) =>
+export const useProducts = (params: { q?: string; category?: string; sort?: 'new' | 'price'; lat?: number; lng?: number }) =>
   useInfiniteQuery({
     queryKey: ['products', params],
     queryFn: ({ pageParam }) => api<Paged<ProductCard>>('GET', '/materials', { query: { ...params, page: pageParam }, auth: false }),

@@ -18,6 +18,8 @@ export function targetPath({ entityType, entityId: id }: NotificationTarget): st
     case 'WorkerProfile': return '/verification';
     case 'Complaint': return '/support';
     case 'Referral': return '/invite';
+    // Read in full in the list.
+    case 'Announcement': return '/notifications';
     default: return null;
   }
 }

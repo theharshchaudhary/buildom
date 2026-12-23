@@ -131,6 +131,18 @@ for (const s of SHOPS) {
   }
 }
 
+// An offer and two banners, to be changed or removed under Marketing in the admin panel.
+const promos = await call('GET', '/admin/promos', { token: admin });
+if (!(promos.items ?? promos).some((p) => p.code === 'WELCOME10')) {
+  await call('POST', '/admin/promos', { token: admin, body: { code: 'WELCOME10', nameEn: 'Welcome offer', nameNe: 'स्वागत अफर', kind: 'PERCENT', value: 10, maxDiscount: 500, minSpend: 1000, appliesTo: 'ALL', automatic: false, firstOnly: false, active: true } });
+}
+const banners = await call('GET', '/admin/banners', { token: admin });
+if (!(banners.items ?? banners).length) {
+  const banner = { startsAt: null, endsAt: null, active: true };
+  await call('POST', '/admin/banners', { token: admin, body: { ...banner, titleEn: '10% off with WELCOME10', titleNe: 'WELCOME10 बाट १०% छुट', textEn: 'Up to Rs. 500 off a booking or order over Rs. 1,000.', textNe: 'रु. १,००० माथिको बुकिङ वा अर्डरमा रु. ५०० सम्म छुट।', link: '/post-job', audience: 'CUSTOMER', sortOrder: 0 } });
+  await call('POST', '/admin/banners', { token: admin, body: { ...banner, titleEn: 'Building materials to your site', titleNe: 'निर्माण सामग्री तपाईंको साइटमै', textEn: 'Order cement, rods, tiles and more from shops near you.', textNe: 'नजिकका पसलबाट सिमेन्ट, रड, टायल र अरू अर्डर गर्नुहोस्।', link: '/materials', audience: 'ALL', sortOrder: 1 } });
+}
+
 const existing = await call('GET', '/bookings', { token: customers['9841000001'].token });
 if (existing.length > 0) {
   console.log('Demo bookings already exist; accounts and verifications refreshed.');

@@ -8,6 +8,8 @@ import { api, ApiError, mediaUrl } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { confirm } from '../../lib/confirm';
 import { useI18n } from '../../lib/i18n';
+import { PriceLines, PromoField } from '../../ui/PromoField';
+import { usePromo } from '../../lib/promo';
 import { useJob, useJobQuotes, useMyQuotes } from '../../lib/queries';
 import type { Booking, Job, JobQuote } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
@@ -93,12 +95,14 @@ function OwnerQuotes({ job, quotes, loading, hasActiveBooking }: { job: Job; quo
   const [error, setError] = useState<string | null>(null);
   const open = quotes.filter((q) => q.status === 'SUBMITTED');
 
+  const [picked, setPicked] = useState<string | null>(null);
+  const promo = usePromo('BOOKINGS', open.find((q) => q.id === picked)?.amount);
+
   const accept = async (q: JobQuote) => {
-    if (!(await confirm(t('job.acceptQuote'), t('job.acceptNote'), t('common.yes'), t('common.no')))) return;
     setBusy(q.id);
     setError(null);
     try {
-      const booking = await api<Booking>('POST', `/quotes/${q.id}/accept`, { body: { amount: q.amount } });
+      const booking = await api<Booking>('POST', `/quotes/${q.id}/accept`, { body: { amount: q.amount, promoCode: promo.code } });
       await Promise.all(['job', 'job-quotes', 'my-jobs', 'bookings'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       router.push({ pathname: '/booking/[id]', params: { id: booking.id } });
     } catch (e) {
@@ -161,10 +165,22 @@ function OwnerQuotes({ job, quotes, loading, hasActiveBooking }: { job: Job; quo
           </Text>
           {q.counterAmount ? <Text color={colors.warningText}>{t('money.suggested', { amount: npr(q.counterAmount) })}</Text> : null}
           {q.counterDeclined ? <Text color={colors.textMuted}>{t('money.keepsPrice')}</Text> : null}
+          {picked === q.id ? (
+            <View style={{ gap: spacing.md, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md }}>
+              <Text color={colors.textMuted}>{t('job.acceptNote')}</Text>
+              <PromoField promo={promo} />
+              <PriceLines price={q.amount} discount={promo.discount} />
+              <Row gap={spacing.sm}>
+                <Button title={t('common.cancel')} kind="outline" style={{ flex: 1 }} disabled={busy !== null} onPress={() => setPicked(null)} />
+                <Button title={t('job.acceptQuote')} kind="accent" style={{ flex: 1 }} loading={busy === q.id} disabled={!promo.ready || hasActiveBooking} onPress={() => accept(q)} />
+              </Row>
+            </View>
+          ) : (
           <Row gap={spacing.sm}>
             <Button title={t('provider.portfolio')} kind="outline" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/provider/[id]', params: { id: q.worker.id } })} />
-            <Button title={t('job.acceptQuote')} kind="accent" style={{ flex: 1 }} loading={busy === q.id} disabled={hasActiveBooking || (busy !== null && busy !== q.id)} onPress={() => accept(q)} />
+            <Button title={t('job.acceptQuote')} kind="accent" style={{ flex: 1 }} disabled={hasActiveBooking || busy !== null} onPress={() => setPicked(q.id)} />
           </Row>
+          )}
           {!hasActiveBooking ? <PriceEdit label={t('money.suggest')} send={t('money.suggestSend')} path={`/quotes/${q.id}/counter`} refresh={['job-quotes']} /> : null}
         </Card>
       ))}

@@ -9,7 +9,8 @@ export default function CustomerAccount() {
     <AccountScreen>
       <MenuGroup>
         <MenuRow icon="business-outline" label={t('project.title')} onPress={() => router.push('/projects')} />
-        <MenuRow icon="cube-outline" label={t('shop.myOrders')} onPress={() => router.push('/orders')} last />
+        <MenuRow icon="cube-outline" label={t('shop.myOrders')} onPress={() => router.push('/orders')} />
+        <MenuRow icon="heart-outline" label={t('saved.title')} onPress={() => router.push('/saved')} last />
       </MenuGroup>
     </AccountScreen>
   );

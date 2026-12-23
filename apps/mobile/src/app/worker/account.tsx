@@ -35,7 +35,8 @@ export default function WorkerAccount() {
       </MenuGroup>
       <MenuGroup title={t('shop.materials')}>
         <MenuRow icon="storefront-outline" label={t('shop.materials')} onPress={() => router.push('/materials')} />
-        <MenuRow icon="cube-outline" label={t('shop.myOrders')} onPress={() => router.push('/orders')} last />
+        <MenuRow icon="cube-outline" label={t('shop.myOrders')} onPress={() => router.push('/orders')} />
+        <MenuRow icon="heart-outline" label={t('saved.title')} onPress={() => router.push('/saved')} last />
       </MenuGroup>
     </AccountScreen>
   );

@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import { useI18n } from '../lib/i18n';
 import { Row, Text, colors, spacing } from './index';
 
-export function OrderTotals({ items, itemsTotal, deliveryFee, total }: { items: { id: string; name: string; unit: string; price: number; quantity: number }[]; itemsTotal: number; deliveryFee: number; total: number }) {
+export function OrderTotals({ items, itemsTotal, deliveryFee, discount, total }: { items: { id: string; name: string; unit: string; price: number; quantity: number }[]; itemsTotal: number; deliveryFee: number; discount?: number; total: number }) {
   const { t, npr } = useI18n();
   return (
     <View style={{ gap: spacing.sm }}>
@@ -20,6 +20,7 @@ export function OrderTotals({ items, itemsTotal, deliveryFee, total }: { items: 
       <View style={{ height: 1, backgroundColor: colors.border }} />
       <Line label={t('shop.itemsTotal')} value={npr(itemsTotal)} />
       <Line label={t('shop.delivery')} value={deliveryFee ? npr(deliveryFee) : t('shop.free')} />
+      {discount ? <Line label={t('promo.discount')} value={`− ${npr(discount)}`} /> : null}
       <Row style={{ justifyContent: 'space-between' }}>
         <Text variant="h3">{t('shop.total')}</Text>
         <Text variant="h2" color={colors.primary}>

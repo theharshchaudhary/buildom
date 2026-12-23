@@ -8,12 +8,14 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBookings, useCategories, useProviders } from '../../lib/queries';
+import { useRefreshContent } from '../../lib/content';
 import { useLocation } from '../../lib/useLocation';
+import { Banners } from '../../ui/Banners';
 import { BookingCard } from '../../ui/BookingCard';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { NotificationBell } from '../../ui/NotificationBell';
 import { ProviderCardView } from '../../ui/ProviderCardView';
-import { Card, Row, Text, colors, radius, shadows, spacing, type IconName } from '../../ui';
+import { Card, Row, Text, colors, radius, shadows, spacing, themed, type IconName } from '../../ui';
 
 const PROFESSIONALS = [
   { type: 'CONTRACTOR', icon: 'business-outline' },
@@ -31,10 +33,11 @@ export default function Home() {
   const active = useBookings('active');
   const firstName = user?.fullName.split(' ')[0] ?? '';
   const qc = useQueryClient();
+  const refreshContent = useRefreshContent();
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
-    await qc.invalidateQueries();
+    await Promise.all([qc.invalidateQueries(), refreshContent()]);
     setRefreshing(false);
   };
   const [focused, setFocused] = useState(false);
@@ -81,6 +84,8 @@ export default function Home() {
             <EntryCard icon="construct" title={t('home.fix')} hint={t('home.fixHint')} highlight onPress={() => router.push('/post-job')} />
             <EntryCard icon="clipboard-outline" title={t('home.manage')} hint={t('home.manageHint')} onPress={() => router.push('/projects')} />
           </Row>
+
+          <Banners />
 
           {/* Post a job */}
           <Pressable onPress={() => router.push('/post-job')} accessibilityRole="button" style={styles.postJob}>
@@ -230,7 +235,7 @@ function EntryCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   header: {
     backgroundColor: colors.primary,
     borderBottomLeftRadius: radius.xl,
@@ -284,4 +289,4 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
     borderRadius: radius.pill,
   },
-});
+}));

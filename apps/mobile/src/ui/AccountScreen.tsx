@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { api, mediaUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useContent } from '../lib/content';
 import { useI18n } from '../lib/i18n';
 import { LanguageToggle } from './LanguageToggle';
 import { MenuGroup, MenuRow } from './MenuRow';
@@ -19,6 +20,8 @@ interface Me {
 export function AccountScreen({ children, badge }: { children?: ReactNode; badge?: ReactNode }) {
   const { user, signOut, updateUser } = useAuth();
   const { t, locale } = useI18n();
+  const { brand } = useContent();
+  const tagline = locale === 'ne' ? brand.taglineNe : brand.taglineEn;
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('GET', '/me') });
 
   // When the language is switched here, save it on the account too (skip first render).
@@ -69,7 +72,7 @@ export function AccountScreen({ children, badge }: { children?: ReactNode; badge
         <MenuRow icon="log-out-outline" label={t('auth.logout')} tone="danger" onPress={signOut} last />
       </MenuGroup>
       <Text variant="caption" color={colors.textSubtle} style={{ textAlign: 'center' }}>
-        Buildom · {t('common.tagline')}
+        {[t('common.appName'), tagline].filter(Boolean).join(' · ')}
       </Text>
     </Screen>
   );

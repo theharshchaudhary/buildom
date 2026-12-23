@@ -13,7 +13,9 @@ interface Earnings {
   completedJobs: number;
   received?: number;
   commissionDue?: number;
-  items: { id: string; agreedAmount: number | null; paidAmount?: number; completedAt: string; job: { title: string; category: { nameEn: string; nameNe: string } } }[];
+  payoutDue?: number;
+  onHold?: number;
+  items: { id: string; agreedAmount: number | null; discount?: number; paidAmount?: number; completedAt: string; job: { title: string; category: { nameEn: string; nameNe: string } } }[];
 }
 
 /** What the worker earned, what customers have paid, and what is owed to Buildom. */
@@ -53,6 +55,12 @@ export default function EarningsTab() {
                 {e.commissionDue ? <Figure label={t('money.commissionDue')} value={npr(e.commissionDue)} /> : null}
               </Row>
             ) : null}
+            {e?.payoutDue ? (
+              <Row>
+                <Figure label={t('money.payoutDue')} value={npr(e.payoutDue)} />
+              </Row>
+            ) : null}
+            {e?.onHold ? <Text color={colors.textMuted}>{t('online.held', { amount: npr(e.onHold) })}</Text> : null}
             <Text variant="caption" color={colors.textMuted}>
               {t('worker.earningsNote')}
             </Text>
@@ -68,9 +76,9 @@ export default function EarningsTab() {
                 <Text variant="caption" color={colors.textMuted}>
                   {name(item.job.category)}, {new Date(item.completedAt).toLocaleDateString(locale === 'ne' ? 'ne-NP' : 'en-GB', { day: 'numeric', month: 'short' })}
                 </Text>
-                {item.agreedAmount && item.paidAmount !== undefined && item.paidAmount < item.agreedAmount ? (
+                {item.agreedAmount && item.paidAmount !== undefined && item.paidAmount < item.agreedAmount - (item.discount ?? 0) ? (
                   <Text variant="caption" color={colors.warningText}>
-                    {t('money.unpaid', { amount: npr(item.agreedAmount - item.paidAmount) })}
+                    {t('money.unpaid', { amount: npr(item.agreedAmount - (item.discount ?? 0) - item.paidAmount) })}
                   </Text>
                 ) : null}
               </View>

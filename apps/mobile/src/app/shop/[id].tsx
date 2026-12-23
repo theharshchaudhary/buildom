@@ -6,6 +6,7 @@ import { setQuantity, useCart } from '../../lib/cart';
 import { useI18n } from '../../lib/i18n';
 import { useShop } from '../../lib/queries';
 import type { Product } from '../../lib/types';
+import { HeartButton } from '../../ui/HeartButton';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { ProductImage } from '../../ui/ProductImage';
 import { Button, Card, Rating, Row, Text, colors, radius, spacing, typography } from '../../ui';
@@ -31,7 +32,7 @@ export default function ShopScreen() {
 
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <Stack.Screen options={{ title: shop.name }} />
+      <Stack.Screen options={{ title: shop.name, headerRight: () => <HeartButton kind="shops" id={shop.id} /> }} />
       <FlatList
         data={products}
         keyExtractor={(p) => p.id}

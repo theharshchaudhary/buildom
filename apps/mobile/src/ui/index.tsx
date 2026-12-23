@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { colors, radius, shadows, spacing, typography } from '@buildom/shared';
+import { colors, radius, shadows, spacing, themeVersion, typography } from '@buildom/shared';
 import type { ComponentProps, ReactNode } from 'react';
 import { useState } from 'react';
 import {
@@ -19,10 +19,27 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { mediaUrl } from '../lib/api';
+import { useContent } from '../lib/content';
 import { useI18n } from '../lib/i18n';
 
 export { colors, radius, shadows, spacing, typography };
 export type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/** Styles that use the brand colours, made on first use: the colours staff chose are not known yet when files load. */
+export function themed<T extends object>(make: () => T): T {
+  let made: T | undefined;
+  let version = -1;
+  return new Proxy({} as T, {
+    get: (_, key) => {
+      if (!made || version !== themeVersion()) {
+        made = make();
+        version = themeVersion();
+      }
+      return made[key as keyof T];
+    },
+  });
+}
 
 // ---------- text ----------
 
@@ -99,11 +116,15 @@ export function Row({ children, gap = spacing.sm, style }: { children: ReactNode
 }
 
 export function Logo({ size = 96 }: { size?: number }) {
+  const { t } = useI18n();
+  const { logoUrl } = useContent().brand;
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <Image
-      source={require('../../assets/logo.png')}
+      source={logoUrl && broken !== logoUrl ? { uri: mediaUrl(logoUrl) } : require('../../assets/logo.png')}
+      onError={() => setBroken(logoUrl)}
       style={{ width: size, height: size }}
-      accessibilityLabel="Buildom"
+      accessibilityLabel={t('common.appName')}
       resizeMode="contain"
     />
   );
@@ -113,12 +134,12 @@ export function Logo({ size = 96 }: { size?: number }) {
 
 type ButtonKind = 'primary' | 'accent' | 'outline' | 'ghost';
 
-const buttonColors: Record<ButtonKind, { bg: string; pressed: string; fg: string; border?: string }> = {
+const buttonColors = themed<Record<ButtonKind, { bg: string; pressed: string; fg: string; border?: string }>>(() => ({
   primary: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.onPrimary },
   accent: { bg: colors.accent, pressed: colors.accentPressed, fg: colors.onAccent },
   outline: { bg: colors.surface, pressed: colors.surfaceMuted, fg: colors.primary, border: colors.borderStrong },
   ghost: { bg: 'transparent', pressed: colors.surfaceMuted, fg: colors.primary },
-};
+}));
 
 export function Button({
   title,
@@ -206,7 +227,7 @@ export function TextField({
             input.onBlur?.(e);
           }}
           style={[styles.input, style]}
-          accessibilityLabel={label}
+          accessibilityLabel={label ?? input.accessibilityLabel}
         />
         {secure ? (
           <Pressable onPress={() => setHidden((h) => !h)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t(hidden ? 'auth.showPassword' : 'auth.hidePassword')}>
@@ -309,7 +330,7 @@ export function EmptyState({ icon, message }: { icon: IconName; message: string 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -343,4 +364,4 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radius.md,
   },
-});
+}));

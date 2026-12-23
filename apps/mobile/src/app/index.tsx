@@ -18,10 +18,10 @@ export default function Index() {
     <Screen style={{ alignItems: 'center', justifyContent: 'center' }}>
       <Logo size={96} />
       <Text variant="h2" style={{ textAlign: 'center' }}>
-        Buildom Admin
+        {t('auth.staffTitle')}
       </Text>
       <Text color={colors.textMuted} style={{ textAlign: 'center' }}>
-        Staff accounts use the web dashboard.
+        {t('auth.staffHint')}
       </Text>
       <Button title={t('auth.logout')} kind="outline" onPress={signOut} />
     </Screen>

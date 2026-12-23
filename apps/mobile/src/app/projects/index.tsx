@@ -1,6 +1,7 @@
 import { Stack, router } from 'expo-router';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { useI18n } from '../../lib/i18n';
+import { useList } from '../../lib/lists';
 import { useProjects } from '../../lib/queries';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { ProgressBar } from '../../ui/ProgressBar';
@@ -12,6 +13,7 @@ const projectTone = { PLANNING: 'info', ACTIVE: 'accent', DONE: 'success' } as c
 export default function Projects() {
   const { t, npr } = useI18n();
   const q = useProjects();
+  const types = useList('PROJECT_TYPE');
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen options={{ title: t('project.title') }} />
@@ -30,7 +32,7 @@ export default function Projects() {
               <Badge label={t(`project.status.${p.status}`)} tone={projectTone[p.status]} />
             </Row>
             <Text variant="caption" color={colors.textMuted} numberOfLines={1}>
-              {[t(`project.type.${p.type}`), p.addressText].filter(Boolean).join(' · ')}
+              {[types.label(p.type), p.addressText].filter(Boolean).join(' · ')}
             </Text>
             <ProgressBar value={p.stagesDone} of={p.stageCount} />
             <Row style={{ justifyContent: 'space-between' }}>

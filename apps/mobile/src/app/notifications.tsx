@@ -33,6 +33,7 @@ const ICON: Record<string, IconName> = {
   Complaint: 'chatbox-ellipses-outline',
   OrderChat: 'chatbubble-ellipses-outline',
   Referral: 'gift-outline',
+  Announcement: 'megaphone-outline',
 };
 
 /** Every notification, whether or not it also arrived as a push, SMS or email. */
@@ -55,7 +56,7 @@ export default function Notifications() {
     if (!n.readAt) {
       void api('POST', `/me/notifications/${n.id}/read`).then(() => qc.invalidateQueries({ queryKey: ['notifications'] }));
     }
-    openTarget(n);
+    if (n.entityType !== 'Announcement') openTarget(n);
   };
 
   return (

@@ -155,6 +155,7 @@ export class WorkerSelfController {
       select: {
         id: true,
         agreedAmount: true,
+        discount: true,
         commissionAmount: true,
         commissionPaidAt: true,
         completedAt: true,

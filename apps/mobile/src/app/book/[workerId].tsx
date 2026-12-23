@@ -5,12 +5,14 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
+import { usePromo } from '../../lib/promo';
 import { useProvider, usePublicConfig } from '../../lib/queries';
 import type { Booking } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
 import { useLocation } from '../../lib/useLocation';
 import { Chip } from '../../ui/Chip';
 import { LocationPicker, type LocationValue } from '../../ui/LocationPicker';
+import { PriceLines, PromoField } from '../../ui/PromoField';
 import { Avatar, Button, ErrorBanner, Row, Screen, Text, TextField, VerificationBadge, colors, spacing } from '../../ui';
 import { mediaUrl } from '../../lib/api';
 
@@ -72,12 +74,14 @@ export default function RequestBooking() {
     d.setHours(hour, 0, 0, 0);
     return slotInPast(i, hour) || (!!p && !isWithinWorkingHours(p, d));
   };
+  const chosen = p ? priceBooking(p, { model, hours, fixedAmount: budget ? Number(budget) : undefined, emergencyPercent: emergency ? (rules?.emergencyFeePercent ?? 0) : 0 }) : null;
+  const promo = usePromo('BOOKINGS', chosen?.total);
   if (!p) return <ActivityIndicator style={{ marginTop: spacing.huge }} color={colors.primary} />;
   const chosenCategory = categoryId ?? (p.categories.length === 1 ? p.categories[0].id : undefined);
 
   const fixedAmount = budget ? Number(budget) : undefined;
   const models = (['FIXED', 'HOURLY', 'HALF_DAY', 'FULL_DAY'] as const).filter((m) => priceBooking(p, { model: m, hours: 1 }) !== null);
-  const price = priceBooking(p, { model, hours, fixedAmount, emergencyPercent: emergency ? (rules?.emergencyFeePercent ?? 0) : 0 });
+  const price = chosen;
   const readyWhen = emergency || !!scheduledAt;
 
   const onSubmit = () => {
@@ -101,6 +105,7 @@ export default function RequestBooking() {
         pricingModel: model,
         hours: model === 'HOURLY' ? hours : undefined,
         isEmergency: emergency,
+        promoCode: price?.total ? promo.code : undefined,
       },
       async (data) => {
         if (!readyWhen) return;
@@ -246,10 +251,14 @@ export default function RequestBooking() {
               {t('pay.emergencyFee', { amount: npr(price.emergencyFee) })}
             </Text>
           ) : null}
+          <PriceLines price={price.total} discount={promo.discount} />
+          <View style={{ marginTop: spacing.md }}>
+            <PromoField promo={promo} />
+          </View>
         </View>
       ) : null}
 
-      <Button title={t('booking.sendRequest')} kind="accent" icon="paper-plane-outline" loading={submitting} onPress={onSubmit} />
+      <Button title={t('booking.sendRequest')} kind="accent" icon="paper-plane-outline" loading={submitting} disabled={!promo.ready} onPress={onSubmit} />
     </Screen>
   );
 }

@@ -4,6 +4,7 @@ import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { api } from '../../lib/api';
+import { useContent } from '../../lib/content';
 import { useI18n } from '../../lib/i18n';
 import { setPendingSignup } from '../../lib/pendingSignup';
 import type { OtpSent } from '../../lib/types';
@@ -113,6 +114,7 @@ export default function Signup() {
         {t('auth.referralHint')}
       </Text>
 
+      <Agreement />
       <Button title={t('auth.sendCode')} kind="accent" loading={submitting} onPress={onSubmit} />
       <Row style={{ justifyContent: 'center' }}>
         <Text color={colors.textMuted}>{t('auth.haveAccount')}</Text>
@@ -123,6 +125,33 @@ export default function Signup() {
         </Link>
       </Row>
     </Screen>
+  );
+}
+
+/** Links to the terms and the privacy policy, once staff have published both. */
+function Agreement() {
+  const { t, locale } = useI18n();
+  const { pages } = useContent();
+  const terms = pages.find((p) => p.slug === 'terms');
+  const privacy = pages.find((p) => p.slug === 'privacy');
+  if (!terms || !privacy) return null;
+  // Splitting on the marks keeps the order of the words in each language.
+  const parts = t('contact.agree', { terms: '\u0001', privacy: '\u0002' }).split(/([\u0001\u0002])/);
+  return (
+    <Text variant="caption" color={colors.textMuted}>
+      {parts.map((part, i) => {
+        const page = part === '\u0001' ? terms : part === '\u0002' ? privacy : null;
+        return page ? (
+          <Link key={i} href={{ pathname: '/page/[slug]', params: { slug: page.slug } }}>
+            <Text variant="label" color={colors.primary}>
+              {locale === 'ne' ? page.titleNe : page.titleEn}
+            </Text>
+          </Link>
+        ) : (
+          part
+        );
+      })}
+    </Text>
   );
 }
 

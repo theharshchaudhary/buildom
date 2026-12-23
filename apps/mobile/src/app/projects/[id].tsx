@@ -8,6 +8,7 @@ import { api, ApiError } from '../../lib/api';
 import { confirm } from '../../lib/confirm';
 import { goBack } from '../../lib/goBack';
 import { useI18n } from '../../lib/i18n';
+import { useList } from '../../lib/lists';
 import { useProject } from '../../lib/queries';
 import type { ProjectDetail } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
@@ -26,6 +27,7 @@ type Save = (method: string, path: string, body?: object) => Promise<void>;
 export default function ProjectScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, npr, locale } = useI18n();
+  const types = useList('PROJECT_TYPE');
   const qc = useQueryClient();
   const q = useProject(id);
   const [error, setError] = useState<string | null>(null);
@@ -68,10 +70,7 @@ export default function ProjectScreen() {
       setError(e instanceof ApiError ? e.message : 'common.somethingWrong');
     }
   };
-  const stageLabel = (name: string) => {
-    const known = t(`project.stage.${name}`);
-    return known.startsWith('project.stage.') ? name : known;
-  };
+  const stageLabel = (s: { name: string; nameNe?: string | null }) => (locale === 'ne' && s.nameNe) || s.name;
   const day = (d: string) => new Date(d).toLocaleDateString(locale === 'ne' ? 'ne-NP' : 'en-GB', { day: 'numeric', month: 'short' });
   const limit = p.budget ?? p.estimate;
   const over = limit > 0 && p.spent > limit;
@@ -83,7 +82,7 @@ export default function ProjectScreen() {
       <ErrorBanner message={error} />
 
       <Card style={{ gap: spacing.md }}>
-        <Text color={colors.textMuted}>{[t(`project.type.${p.type}`), p.areaSqft ? t('project.sqft', { count: p.areaSqft.toLocaleString('en-IN') }) : null, p.addressText].filter(Boolean).join(' · ')}</Text>
+        <Text color={colors.textMuted}>{[types.label(p.type), p.areaSqft ? t('project.sqft', { count: p.areaSqft.toLocaleString('en-IN') }) : null, p.addressText].filter(Boolean).join(' · ')}</Text>
         <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
           {STATUSES.map((s) => (
             <Chip key={s} label={t(`project.status.${s}`)} selected={p.status === s} onPress={() => run('PATCH', '', { status: s })} />
@@ -117,10 +116,10 @@ export default function ProjectScreen() {
             >
               <Ionicons name={s.done ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={s.done ? colors.success : colors.borderStrong} />
               <Text style={{ flex: 1 }} color={s.done ? colors.textMuted : colors.text}>
-                {stageLabel(s.name)}
+                {stageLabel(s)}
               </Text>
             </Pressable>
-            <Remove onPress={() => remove(`/stages/${s.id}`, stageLabel(s.name))} />
+            <Remove onPress={() => remove(`/stages/${s.id}`, stageLabel(s))} />
           </Row>
         ))}
       </Section>

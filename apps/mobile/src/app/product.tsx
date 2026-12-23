@@ -1,4 +1,4 @@
-import { PRODUCT_CATEGORIES, productSchema, type ProductCategory } from '@buildom/shared';
+import { productSchema } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { confirm } from '../lib/confirm';
 import { goBack } from '../lib/goBack';
 import { useI18n } from '../lib/i18n';
+import { useList } from '../lib/lists';
 import { useMyShop } from '../lib/queries';
 import type { Product } from '../lib/types';
 import { appendFile, pickImages, type PickedImage } from '../lib/upload';
@@ -14,7 +15,7 @@ import { useApiForm } from '../lib/useApiForm';
 import { Chip } from '../ui/Chip';
 import { ListEmpty } from '../ui/ListEmpty';
 import { MoneyInput } from '../ui/MoneyInput';
-import { PRODUCT_ICON, ProductImage } from '../ui/ProductImage';
+import { ProductImage } from '../ui/ProductImage';
 import { Button, ErrorBanner, Row, Screen, Text, TextField, colors, spacing } from '../ui';
 
 /** Add a product, or edit one when `id` is given. */
@@ -34,7 +35,8 @@ export default function ProductScreen() {
 function Form({ product }: { product?: Product }) {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const [category, setCategory] = useState<ProductCategory>(product?.category ?? 'CEMENT');
+  const categories = useList('MATERIAL').choices(product?.category);
+  const [category, setCategory] = useState(product?.category ?? categories[0]?.key ?? '');
   const [name, setName] = useState(product?.name ?? '');
   const [description, setDescription] = useState(product?.description ?? '');
   const [unit, setUnit] = useState(product?.unit ?? '');
@@ -83,8 +85,8 @@ function Form({ product }: { product?: Product }) {
       <View style={{ gap: spacing.sm }}>
         <Text variant="label">{t('shop.productCategory')}</Text>
         <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
-          {PRODUCT_CATEGORIES.map((c) => (
-            <Chip key={c} label={t(`shop.category.${c}`)} icon={PRODUCT_ICON[c]} selected={category === c} onPress={() => setCategory(c)} />
+          {categories.map((c) => (
+            <Chip key={c.key} label={c.label} icon={c.icon} selected={category === c.key} onPress={() => setCategory(c.key)} />
           ))}
         </Row>
       </View>

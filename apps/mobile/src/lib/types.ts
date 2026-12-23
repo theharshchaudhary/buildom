@@ -1,4 +1,4 @@
-import type { BookingAction, BookingStatus, ExpenseKind, Locale, OrderAction, OrderStatus, PaymentMethod, PricingModel, ProductCategory, ProjectType, ProviderType, Role, ShopStatus } from '@buildom/shared';
+import type { BookingAction, BookingStatus, ExpenseKind, Locale, OrderAction, OrderStatus, PlanStatus, PricingModel, ProviderType, Role, ShopStatus } from '@buildom/shared';
 
 /** Response shapes from the API (apps/api). Keep in step with the controllers. */
 
@@ -73,6 +73,8 @@ export interface Booking {
   hours: number | null;
   isEmergency: boolean;
   emergencyFee: number;
+  /** Paid by Buildom. The customer pays the agreed amount less this. */
+  discount: number;
   respondBy: string;
   createdAt: string;
   job: {
@@ -108,10 +110,27 @@ export interface WorkerFeedJob {
   category: { nameEn: string; nameNe: string; icon: string };
 }
 
+/** Money Buildom still has to send back, or has sent back. */
+export type Refund = 'DUE' | 'DONE' | null;
+
+export interface Milestone {
+  id: string;
+  title: string;
+  amount: number;
+  doneAt: string | null;
+  /** Paid, or waiting for the worker to confirm. */
+  recorded: number;
+  paid: number;
+}
+
 export interface Payment {
   id: string;
   amount: number;
-  method: PaymentMethod;
+  /** A payment method staff set up, or the gateway when `online`. */
+  method: string;
+  online: boolean;
+  milestoneId: string | null;
+  refund: Refund;
   reference: string | null;
   status: 'PENDING' | 'CONFIRMED' | 'REJECTED';
   recordedByRole: Role;
@@ -121,6 +140,10 @@ export interface Payment {
 export interface BookingDetail extends Booking {
   completedAt: string | null;
   payments: Payment[];
+  planStatus: PlanStatus;
+  milestones: Milestone[];
+  /** Paid in the app when nothing was left to pay. */
+  surplus: { id: string; amount: number; method: string; refund: Refund }[];
   statusReason: string | null;
   job: Booking['job'] & { description: string; lat: number | null; lng: number | null };
   review: { id: string; overall: number } | null;
@@ -201,7 +224,7 @@ export interface MyQuote {
 interface ProjectBase {
   id: string;
   name: string;
-  type: ProjectType;
+  type: string;
   status: 'PLANNING' | 'ACTIVE' | 'DONE';
   addressText: string | null;
   areaSqft: number | null;
@@ -216,7 +239,7 @@ export interface ProjectSummary extends ProjectBase {
   jobCount: number;
 }
 export interface ProjectDetail extends ProjectBase {
-  stages: { id: string; name: string; done: boolean }[];
+  stages: { id: string; name: string; nameNe?: string | null; done: boolean }[];
   items: { id: string; kind: ExpenseKind; name: string; unit: string; quantity: number; rate: number }[];
   expenses: { id: string; kind: ExpenseKind; title: string; amount: number; spentAt: string }[];
   /** Missing from older servers. */
@@ -227,7 +250,7 @@ export interface ProjectDetail extends ProjectBase {
 
 export interface Product {
   id: string;
-  category: ProductCategory;
+  category: string;
   name: string;
   description: string | null;
   unit: string;
@@ -264,6 +287,8 @@ export interface MyShop extends Shop {
   status: ShopStatus;
   statusNote: string | null;
   commissionDue?: number;
+  payoutDue?: number;
+  onHold?: number;
   products: (Product & { hidden: boolean })[];
 }
 export interface MaterialOrder {
@@ -276,11 +301,15 @@ export interface MaterialOrder {
   note: string | null;
   itemsTotal: number;
   deliveryFee: number;
+  discount: number;
   total: number;
   paidAt: string | null;
-  paidMethod: PaymentMethod | null;
+  paidMethod: string | null;
+  paidOnline: boolean;
+  refunds: { id: string; amount: number; method: string; done: boolean }[];
+  canPay: boolean;
   createdAt: string;
-  items: { id: string; name: string; unit: string; price: number; quantity: number }[];
+  items: { id: string; productId: string | null; name: string; unit: string; price: number; quantity: number }[];
   buyer: { fullName: string; phone: string | null };
   shop: { id: string; name: string; city: string | null; addressText: string | null; phone: string | null };
   project: { id: string; name: string } | null;

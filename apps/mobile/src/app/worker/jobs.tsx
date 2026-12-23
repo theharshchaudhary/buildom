@@ -3,8 +3,10 @@ import { router, type Href } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/auth';
+import { useRefreshContent } from '../../lib/content';
 import { useI18n } from '../../lib/i18n';
 import { useBookings, useWorkerFeed, useWorkerSelf, type WorkerSelf } from '../../lib/queries';
+import { Banners } from '../../ui/Banners';
 import { BookingCard } from '../../ui/BookingCard';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { NotificationBell } from '../../ui/NotificationBell';
@@ -19,6 +21,7 @@ export default function WorkerJobs() {
   const { t } = useI18n();
   const { user } = useAuth();
   const self = useWorkerSelf();
+  const refreshContent = useRefreshContent();
   const feed = useWorkerFeed();
   const requests = (useBookings('active').data ?? []).filter((b) => b.status === 'REQUESTED');
   const verified = feed.data?.verified ?? false;
@@ -35,6 +38,7 @@ export default function WorkerJobs() {
             onRefresh={() => {
               void feed.refetch();
               void self.refetch();
+              void refreshContent();
             }}
             tintColor={colors.primary}
           />
@@ -50,6 +54,7 @@ export default function WorkerJobs() {
               </View>
               <NotificationBell />
             </View>
+            <Banners />
             {requests.length ? (
               <>
                 <Text variant="h2">{t('booking.needsAnswer')}</Text>

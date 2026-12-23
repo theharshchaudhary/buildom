@@ -7,6 +7,8 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { clearCart, useCart } from '../../lib/cart';
 import { useI18n } from '../../lib/i18n';
+import { useContent } from '../../lib/content';
+import { usePromo } from '../../lib/promo';
 import { useProjects, useShop } from '../../lib/queries';
 import type { MaterialOrder } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
@@ -14,6 +16,7 @@ import { useLocation } from '../../lib/useLocation';
 import { Chip } from '../../ui/Chip';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { LocationPicker, type LocationValue } from '../../ui/LocationPicker';
+import { PromoField } from '../../ui/PromoField';
 import { OrderTotals } from '../../ui/OrderTotals';
 import { Button, Card, EmptyState, ErrorBanner, Row, Screen, Text, TextField, colors, spacing } from '../../ui';
 
@@ -31,15 +34,18 @@ export default function Checkout() {
   const [note, setNote] = useState('');
   const { fieldErrors, formError, submitting, submit } = useApiForm();
 
+  const { gateways } = useContent();
+
   const shop = q.data;
+  const lines = (shop?.products ?? []).filter((p) => p.inStock && cart[p.id]).map((p) => ({ ...p, quantity: cart[p.id]! }));
+  const itemsTotal = lines.reduce((s, l) => s + l.price * l.quantity, 0);
+  const promo = usePromo('ORDERS', itemsTotal);
   const title = <Stack.Screen options={{ title: t('shop.checkout') }} />;
   if (!shop) return (<>{title}{q.isLoading ? <ActivityIndicator style={{ marginTop: spacing.huge }} color={colors.primary} /> : <ListEmpty query={q} icon="storefront-outline" message={t('errors.shopClosed')} />}</>);
-  const lines = shop.products.filter((p) => p.inStock && cart[p.id]).map((p) => ({ ...p, quantity: cart[p.id]! }));
   if (!lines.length) return (<>{title}<EmptyState icon="cube-outline" message={t('shop.emptyCart')} /></>);
 
-  const itemsTotal = lines.reduce((s, l) => s + l.price * l.quantity, 0);
   const deliveryFee = deliveryFeeFor(shop, itemsTotal);
-  const total = itemsTotal + deliveryFee;
+  const total = itemsTotal + deliveryFee - promo.discount;
 
   const place = async () => {
     const order = await submit(
@@ -53,6 +59,7 @@ export default function Checkout() {
         lng: loc.coords?.lng,
         projectId,
         note: note.trim() || undefined,
+        promoCode: promo.code,
         expectedTotal: total,
       },
       (data) => api<MaterialOrder>('POST', '/orders', { body: data }),
@@ -71,7 +78,8 @@ export default function Checkout() {
       {title}
       <Card style={{ gap: spacing.md }}>
         <Text variant="h3">{shop.name}</Text>
-        <OrderTotals items={lines} itemsTotal={itemsTotal} deliveryFee={deliveryFee} total={total} />
+        <OrderTotals items={lines} itemsTotal={itemsTotal} deliveryFee={deliveryFee} discount={promo.discount} total={total} />
+        <PromoField promo={promo} />
       </Card>
       <View style={{ gap: spacing.sm }}>
         <Text variant="label">{t('shop.deliverTo')}</Text>
@@ -94,10 +102,10 @@ export default function Checkout() {
       ) : null}
       <TextField label={t('shop.note')} placeholder={t('shop.notePlaceholder')} value={note} onChangeText={setNote} maxLength={500} multiline />
       <Text variant="caption" color={colors.textMuted}>
-        {t('shop.payNote')}
+        {t(gateways.length ? 'online.shopNote' : 'shop.payNote')}
       </Text>
       <ErrorBanner message={formError} />
-      <Button title={t('shop.place')} kind="accent" loading={submitting} onPress={place} />
+      <Button title={t('shop.place')} kind="accent" loading={submitting} disabled={!promo.ready} onPress={place} />
     </Screen>
   );
 }

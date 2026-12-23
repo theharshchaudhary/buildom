@@ -11,18 +11,11 @@ import { ListEmpty } from '../ui/ListEmpty';
 import { Text, TextField, colors, radius, spacing } from '../ui';
 
 const SORTS: NonNullable<ProviderQuery['sort']>[] = ['best', 'rating', 'distance', 'price', 'experience'];
-const SORT_LABEL: Record<string, { en: string; ne: string }> = {
-  best: { en: 'Best match', ne: 'उत्तम मेल' },
-  rating: { en: 'Top rated', ne: 'उच्च मूल्याङ्कन' },
-  distance: { en: 'Nearest', ne: 'नजिकको' },
-  price: { en: 'Lowest rate', ne: 'कम दर' },
-  experience: { en: 'Most experienced', ne: 'बढी अनुभवी' },
-};
 
 /** Worker search with category chips, sort and quick filters (req. 3.4). */
 export default function Search() {
   const params = useLocalSearchParams<{ categoryId?: string; type?: ProviderType }>();
-  const { t, name, locale } = useI18n();
+  const { t, name } = useI18n();
   const { coords } = useLocation();
   const categories = useCategories();
   const [categoryId, setCategoryId] = useState(params.categoryId);
@@ -62,7 +55,7 @@ export default function Search() {
         </ScrollView>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
           {SORTS.filter((s) => s !== 'distance' || coords).map((s) => (
-            <Chip key={s} label={SORT_LABEL[s][locale]} active={sort === s} onPress={() => setSort(s)} icon="swap-vertical" />
+            <Chip key={s} label={t(`provider.sort.${s}`)} active={sort === s} onPress={() => setSort(s)} icon="swap-vertical" />
           ))}
           {PROVIDER_TYPES.slice(1).map((x) => (
             <Chip key={x} label={t(`provider.type.${x}`)} active={type === x} onPress={() => setType(type === x ? undefined : x)} />

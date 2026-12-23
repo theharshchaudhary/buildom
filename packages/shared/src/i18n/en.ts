@@ -82,6 +82,8 @@ export const en = {
     referralHint: 'If a friend invited you, enter the code they gave you.',
     codeBySms: 'If this number has an account, a code is on its way by SMS.',
     codeByEmail: 'If this number has an account with a confirmed email, a code is on its way there.',
+    staffTitle: 'Buildom staff',
+    staffHint: 'Staff accounts use the admin panel on the web.',
   },
   home: {
     greeting: 'Namaste, {{name}}',
@@ -142,6 +144,14 @@ export const en = {
     requestBooking: 'Request booking',
     portfolio: 'Past work',
     noResults: 'No workers match these filters.',
+    sort: { best: 'Best match', rating: 'Top rated', distance: 'Nearest', price: 'Lowest rate', experience: 'Most experienced' },
+    status: {
+      NOT_SUBMITTED: { title: 'Get verified to start receiving jobs', body: 'Add your skills and upload your citizenship or ID. Our team checks it, usually within a day.' },
+      PENDING: { title: 'Verification in review', body: "We're checking your documents. You'll get a notification when it's done." },
+      NEEDS_INFO: { title: 'More information needed', body: 'Please check the note from our team and upload the missing documents.' },
+      REJECTED: { title: 'Verification not approved', body: 'Contact support if you think this is a mistake.' },
+      APPROVED: { title: 'Verified', body: 'Customers can find you and you can send quotes.' },
+    },
   },
   job: {
     postTitle: 'Post a job',
@@ -379,6 +389,7 @@ export const en = {
     earned: 'Work done',
     receivedTotal: 'Received',
     commissionDue: 'Owed to Buildom',
+    payoutDue: 'Buildom owes you',
     unpaid: '{{amount}} not recorded as paid',
     suggest: 'Suggest a price',
     suggestSend: 'Send suggestion',
@@ -477,7 +488,7 @@ export const en = {
     deleteProduct: 'Delete product',
     waiting: 'To answer',
     toDeliver: 'To deliver',
-    sales: 'Paid to you',
+    sales: 'Paid orders',
     rate: 'How was this shop?',
     yourRating: 'Your rating',
     theirRating: 'Rating from the customer',
@@ -607,7 +618,7 @@ export const en = {
     totalEarned: 'Total earned',
     jobsCompleted: 'Jobs completed',
     earningsEmpty: 'Completed jobs and what you earned will show here.',
-    earningsNote: 'Customers pay you directly. Confirm each payment on the booking to keep this right.',
+    earningsNote: 'Confirm the payments customers give you directly on each booking, so these numbers stay right.',
     myQuotes: 'My quotes',
     quoteStatus: {
       SUBMITTED: 'Waiting for customer',
@@ -736,6 +747,7 @@ export const en = {
     emptyWorkers: 'Tap the heart on a worker to find them here again.',
     emptyShops: 'Tap the heart on a shop to find it here again.',
     orderAgain: 'Order again',
+    closed: 'Closed for now',
   },
   promo: {
     have: 'Promo code (optional)',
@@ -770,6 +782,7 @@ export const en = {
   },
   online: {
     title: 'Pay in the app',
+    pay: 'Pay',
     payWith: 'Pay with {{name}}',
     test: 'Test mode: no real money is taken.',
     checking: 'Checking your payment…',
@@ -784,6 +797,9 @@ export const en = {
     held: 'Paid in the app and with Buildom for now: {{amount}}',
     openAgain: 'Open {{name}} again',
     backToApp: 'Back to {{name}}',
+    refundDue: 'Refund on the way',
+    refundDone: 'Refunded',
+    twice: 'You paid this twice. Buildom sends the extra back.',
   },
   contact: {
     title: 'Contact us',

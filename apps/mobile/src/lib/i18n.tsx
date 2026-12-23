@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { formatNpr, translate, type Locale } from '@buildom/shared';
+import { useContent } from './content';
 import { storage } from './storage';
 
 const KEY = 'buildom.locale';
@@ -24,6 +25,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // Wording staff change is picked up by drawing every screen again.
+  const content = useContent();
+
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);
     void storage.set(KEY, l);
@@ -37,7 +41,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       npr: (amount) => formatNpr(amount, locale),
       name: (r) => (locale === 'ne' ? r.nameNe : r.nameEn),
     }),
-    [locale, setLocale],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale, setLocale, content],
   );
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

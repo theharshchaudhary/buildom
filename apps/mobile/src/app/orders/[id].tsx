@@ -1,4 +1,4 @@
-import { PAYMENT_METHODS, type OrderAction, type PaymentMethod } from '@buildom/shared';
+import type { OrderAction } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -6,14 +6,19 @@ import { ActivityIndicator, Linking, View } from 'react-native';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { confirm } from '../../lib/confirm';
+import { setQuantity } from '../../lib/cart';
+import { useContent } from '../../lib/content';
 import { useI18n } from '../../lib/i18n';
+import { useList } from '../../lib/lists';
+import { useOnlinePayment } from '../../lib/online';
 import { useOrder } from '../../lib/queries';
-import type { MaterialOrder } from '../../lib/types';
+import type { MaterialOrder, Shop } from '../../lib/types';
 import { Chip } from '../../ui/Chip';
 import { OrderReview } from '../../ui/OrderReview';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { OrderBadge, orderNumber } from '../../ui/OrderCard';
 import { OrderTotals } from '../../ui/OrderTotals';
+import { PayOnlineButtons, PayOnlineStatus } from '../../ui/PayOnline';
 import { Badge, Button, Card, ErrorBanner, Row, Screen, Text, TextField, colors, spacing } from '../../ui';
 
 const ENDS: OrderAction[] = ['REJECT', 'CANCEL'];
@@ -26,9 +31,17 @@ export default function OrderScreen() {
   const qc = useQueryClient();
   const q = useOrder(id);
   const [reason, setReason] = useState('');
-  const [method, setMethod] = useState<PaymentMethod>('CASH');
-  const [busy, setBusy] = useState<OrderAction | 'PAID' | null>(null);
+  const [method, setMethod] = useState('CASH');
+  const [busy, setBusy] = useState<OrderAction | 'PAID' | 'AGAIN' | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const methods = useList('PAYMENT_METHOD');
+  const { gateways } = useContent();
+  const online = useOnlinePayment(id, () => {
+    void qc.invalidateQueries({ queryKey: ['order', id] });
+    void qc.invalidateQueries({ queryKey: ['orders'] });
+    void qc.invalidateQueries({ queryKey: ['project'] });
+  });
 
   const o = q.data;
   if (!o) {
@@ -58,6 +71,23 @@ export default function OrderScreen() {
       setBusy(null);
     }
   };
+  /** Fills the basket with what is still for sale, then lets the buyer look it over at today's prices. */
+  const orderAgain = async () => {
+    setBusy('AGAIN');
+    setError(null);
+    try {
+      const shop = await api<Shop>('GET', `/shops/${o.shop.id}`, { auth: false });
+      for (const i of o.items) {
+        const p = shop.products.find((x) => x.id === i.productId && x.inStock);
+        if (p) setQuantity(shop.id, p.id, Math.max(i.quantity, p.minQuantity));
+      }
+      router.push({ pathname: '/shop/[id]', params: { id: shop.id } });
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 0 ? e.message : 'errors.shopClosed');
+    } finally {
+      setBusy(null);
+    }
+  };
   const act = async (a: OrderAction) => {
     if (ENDS.includes(a) && !(await confirm(t(`shop.action.${a}`), t('booking.confirmAction'), t('common.yes'), t('common.no')))) return;
     await send(a, `actions/${a}`, ENDS.includes(a) && reason.trim() ? { reason: reason.trim() } : {});
@@ -69,7 +99,7 @@ export default function OrderScreen() {
       <Card style={{ gap: spacing.sm }}>
         <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
           <OrderBadge status={o.status} forShop={forShop} />
-          {!ended && o.status !== 'PLACED' ? <Badge label={o.paidAt ? `${t('shop.paid')}${o.paidMethod ? ` · ${t(`money.methods.${o.paidMethod}`)}` : ''}` : t('shop.notPaid')} tone={o.paidAt ? 'success' : 'warning'} /> : null}
+          {!ended && o.status !== 'PLACED' ? <Badge label={o.paidAt ? `${t('shop.paid')}${o.paidMethod ? ` · ${o.paidOnline ? t('online.viaApp', { name: methods.label(o.paidMethod) }) : methods.label(o.paidMethod)}` : ''}` : t('shop.notPaid')} tone={o.paidAt ? 'success' : 'warning'} /> : null}
         </Row>
         <Text variant="caption" color={colors.textMuted}>
           {t(forShop ? 'shop.customer' : 'shop.shop')}
@@ -94,7 +124,18 @@ export default function OrderScreen() {
       </Card>
 
       <Card>
-        <OrderTotals items={o.items} itemsTotal={o.itemsTotal} deliveryFee={o.deliveryFee} total={o.total} />
+        <OrderTotals items={o.items} itemsTotal={o.itemsTotal} deliveryFee={o.deliveryFee} discount={o.discount} total={o.total} />
+        {forShop && o.discount ? (
+          <Text variant="caption" color={colors.successText} style={{ marginTop: spacing.sm }}>
+            {t('promo.covered', { amount: npr(o.discount) })}
+          </Text>
+        ) : null}
+        {(o.refunds ?? []).map((r) => (
+          <Row key={r.id} style={{ justifyContent: 'space-between', marginTop: spacing.md }}>
+            <Text color={colors.textMuted}>{`${methods.label(r.method)}, ${npr(r.amount)}`}</Text>
+            <Badge label={t(r.done ? 'online.refundDone' : 'online.refundDue')} tone={r.done ? 'success' : 'warning'} />
+          </Row>
+        ))}
         {o.commissionAmount ? (
           <Row style={{ justifyContent: 'space-between', marginTop: spacing.md }}>
             <Text color={colors.textMuted}>{t('shop.commission')}</Text>
@@ -105,6 +146,14 @@ export default function OrderScreen() {
           </Row>
         ) : null}
       </Card>
+
+      {!forShop && (online.pending || online.result) ? <PayOnlineStatus flow={online} /> : null}
+      {o.canPay && gateways.length && !online.pending ? (
+        <Card style={{ gap: spacing.md }}>
+          <Text variant="h3">{t('online.title')}</Text>
+          <PayOnlineButtons flow={online} input={{ orderId: o.id }} amount={o.total} />
+        </Card>
+      ) : null}
 
       <OrderReview order={o} forShop={forShop} />
 
@@ -131,8 +180,8 @@ export default function OrderScreen() {
         <Card style={{ gap: spacing.md }}>
           <Text variant="label">{t('shop.howPaid')}</Text>
           <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
-            {PAYMENT_METHODS.map((m) => (
-              <Chip key={m} label={t(`money.methods.${m}`)} selected={method === m} onPress={() => setMethod(m)} />
+            {methods.choices().map((m) => (
+              <Chip key={m.key} icon={m.icon} label={m.label} selected={method === m.key} onPress={() => setMethod(m.key)} />
             ))}
           </Row>
           <Button title={`${t('shop.markPaid')}, ${npr(o.total)}`} loading={busy === 'PAID'} disabled={!!busy && busy !== 'PAID'} onPress={() => send('PAID', 'paid', { method })} />
@@ -140,7 +189,7 @@ export default function OrderScreen() {
       ) : null}
       {!forShop && !ended && !o.paidAt ? (
         <Text variant="caption" color={colors.textMuted}>
-          {t('shop.payNote')}
+          {t(gateways.length ? 'online.shopNote' : 'shop.payNote')}
         </Text>
       ) : null}
       {canEnd ? (
@@ -151,6 +200,7 @@ export default function OrderScreen() {
           ))}
         </View>
       ) : null}
+      {!forShop && (ended || o.status === 'DELIVERED') ? <Button title={t('saved.orderAgain')} kind="outline" icon="repeat" loading={busy === 'AGAIN'} disabled={!!busy && busy !== 'AGAIN'} onPress={orderAgain} /> : null}
       {!forShop ? <Button title={t('shop.problem')} kind="ghost" onPress={() => router.push('/support')} /> : null}
     </Screen>
   );

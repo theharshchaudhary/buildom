@@ -1,10 +1,11 @@
-import { PROJECT_TYPES, createProjectSchema, type ProjectType } from '@buildom/shared';
+import { createProjectSchema } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
+import { useList } from '../../lib/lists';
 import { usePublicConfig } from '../../lib/queries';
 import type { ProjectDetail } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
@@ -19,7 +20,8 @@ export default function NewProject() {
   const qc = useQueryClient();
   const config = usePublicConfig().data;
   const [name, setName] = useState('');
-  const [type, setType] = useState<ProjectType>('NEW_BUILD');
+  const types = useList('PROJECT_TYPE').choices();
+  const [type, setType] = useState(types[0]?.key ?? '');
   const [address, setAddress] = useState('');
   const [area, setArea] = useState('');
   const [budget, setBudget] = useState('');
@@ -50,8 +52,8 @@ export default function NewProject() {
       <View style={{ gap: spacing.sm }}>
         <Text variant="label">{t('project.typeLabel')}</Text>
         <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
-          {PROJECT_TYPES.map((x) => (
-            <Chip key={x} label={t(`project.type.${x}`)} selected={type === x} onPress={() => setType(x)} />
+          {types.map((x) => (
+            <Chip key={x.key} icon={x.icon} label={x.label} selected={type === x.key} onPress={() => setType(x.key)} />
           ))}
         </Row>
       </View>

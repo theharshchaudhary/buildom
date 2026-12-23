@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
 import { mediaUrl } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { useProvider } from '../../lib/queries';
+import { HeartButton } from '../../ui/HeartButton';
 import { Avatar, Badge, Button, Card, EmptyState, Rating, Row, Screen, Text, VerificationBadge, colors, radius, spacing } from '../../ui';
 
 /** Public provider profile (req. 3.5). */
@@ -17,7 +18,7 @@ export default function ProviderProfile() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: p.companyName ?? p.fullName }} />
+      <Stack.Screen options={{ title: p.companyName ?? p.fullName, headerRight: () => <HeartButton kind="workers" id={p.id} /> }} />
       <Card>
         <Row gap={spacing.lg}>
           <Avatar uri={mediaUrl(p.avatarUrl)} name={p.companyName ?? p.fullName} size={72} />

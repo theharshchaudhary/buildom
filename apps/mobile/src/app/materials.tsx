@@ -1,13 +1,13 @@
-import { PRODUCT_CATEGORIES, type ProductCategory } from '@buildom/shared';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, ScrollView, View } from 'react-native';
 import { useI18n } from '../lib/i18n';
+import { useList } from '../lib/lists';
 import { useProducts } from '../lib/queries';
 import { useLocation } from '../lib/useLocation';
 import { Chip } from '../ui/Chip';
 import { ListEmpty } from '../ui/ListEmpty';
-import { PRODUCT_ICON, ProductImage } from '../ui/ProductImage';
+import { ProductImage } from '../ui/ProductImage';
 import { Card, Rating, Row, Text, TextField, colors, spacing } from '../ui';
 
 /** Building materials from every approved shop. Tapping one opens its shop, where the order is made. */
@@ -17,7 +17,8 @@ export default function Materials() {
   const { coords } = useLocation();
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
-  const [category, setCategory] = useState<ProductCategory>();
+  const [category, setCategory] = useState<string>();
+  const materials = useList('MATERIAL');
   const [cheapest, setCheapest] = useState(false);
   useEffect(() => {
     const id = setTimeout(() => setQ(text.trim()), 350);
@@ -34,8 +35,8 @@ export default function Materials() {
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.xl }}>
           <Chip label={t('shop.lowestPrice')} icon="arrow-down" selected={cheapest} onPress={() => setCheapest((v) => !v)} />
-          {PRODUCT_CATEGORIES.map((c) => (
-            <Chip key={c} label={t(`shop.category.${c}`)} icon={PRODUCT_ICON[c]} selected={category === c} onPress={() => setCategory(category === c ? undefined : c)} />
+          {materials.choices().map((c) => (
+            <Chip key={c.key} label={c.label} icon={c.icon} selected={category === c.key} onPress={() => setCategory(category === c.key ? undefined : c.key)} />
           ))}
         </ScrollView>
       </View>
