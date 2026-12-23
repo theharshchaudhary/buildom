@@ -7,12 +7,13 @@ import { GuestScreen } from '../../ui/GuestScreen';
 import { useMyJobs } from '../../lib/queries';
 import { JobCard } from '../../ui/JobCard';
 import { ListEmpty } from '../../ui/ListEmpty';
+import { Steps } from '../../ui/Steps';
 import { Button, Text, colors, spacing } from '../../ui';
 
 /** Customer's posted jobs, with how many quotes each has. */
 export default function MyJobs() {
   const { t } = useI18n();
-  if (!useAuth().user) return <GuestScreen title={t('tabs.myJobs')} icon="briefcase" message={t('guest.jobs')} />;
+  if (!useAuth().user) return <GuestScreen title={t('tabs.myJobs')} icon="briefcase" message={t('guest.jobs')} steps="jobs" />;
   return <Jobs />;
 }
 
@@ -35,7 +36,11 @@ function Jobs() {
             <Button title={t('home.postJob')} kind="accent" icon="add-circle-outline" onPress={() => router.push('/post-job')} />
           </View>
         }
-        ListEmptyComponent={<ListEmpty query={q} icon="briefcase-outline" message={t('job.empty')} />}
+        ListEmptyComponent={
+          <ListEmpty query={q} icon="briefcase-outline" message={t('job.empty')}>
+            <Steps of="jobs" />
+          </ListEmpty>
+        }
       />
     </SafeAreaView>
   );

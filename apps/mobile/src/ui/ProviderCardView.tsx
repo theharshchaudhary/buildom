@@ -4,16 +4,16 @@ import { Image, Pressable, View } from 'react-native';
 import { mediaUrl } from '../lib/api';
 import { useGo } from '../lib/guest';
 import { useI18n } from '../lib/i18n';
-import { servicePhoto } from '../lib/photos';
+import { workPhoto } from '../lib/photos';
 import type { ProviderCard } from '../lib/types';
 import { Avatar, Badge, Rating, Row, Text, VerificationBadge, colors, radius, shadows, spacing } from './index';
 
 /** A worker's own photo, or one of their kind of work. */
 export const coverPhoto = (p: ProviderCard) => {
   if (p.coverUrl) return { uri: mediaUrl(p.coverUrl) };
-  if (p.providerType === 'CONTRACTOR') return servicePhoto(p.categories.find((c) => c.slug === 'building-contractor') ?? { slug: 'building-contractor' });
-  if (p.providerType === 'ENGINEER' || p.providerType === 'ARCHITECT') return servicePhoto({ slug: 'engineering' });
-  return servicePhoto(p.categories[0]);
+  if (p.providerType === 'CONTRACTOR') return workPhoto(p.categories.find((c) => c.slug === 'building-contractor') ?? { slug: 'building-contractor' });
+  if (p.providerType === 'ENGINEER' || p.providerType === 'ARCHITECT') return workPhoto({ slug: 'engineering' });
+  return workPhoto(p.categories[0]);
 };
 
 /** A worker, to compare and book. `compact` is the taller card for sideways rows. */

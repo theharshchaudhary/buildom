@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { ProviderType } from '@buildom/shared';
-import { api } from './api';
+import { api, mediaUrl } from './api';
 import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MaterialOrder, MyQuote, MyShop, Paged, ProductCard, ProjectDetail, ProjectSummary, ProviderCard, Shop, WorkerFeedJob } from './types';
 
 /** How often open screens check for changes made by the other person. */
@@ -107,6 +107,9 @@ export const useWorkerSelf = () =>
 
 export const useBooking = (id: string) =>
   useQuery({ queryKey: ['booking', id], queryFn: () => api<BookingDetail>('GET', `/bookings/${id}`), refetchInterval: LIVE_MS });
+
+/** Your own photo. Shares its answer with the account screen. */
+export const useAvatar = () => mediaUrl(useQuery({ queryKey: ['me'], queryFn: () => api<{ avatarUrl: string | null }>('GET', '/me') }).data?.avatarUrl);
 
 export const useAddresses = () =>
   useQuery({ queryKey: ['addresses'], queryFn: () => api<Address[]>('GET', '/me/addresses') });

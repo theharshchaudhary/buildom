@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
+import { View } from 'react-native';
 import { useI18n } from '../../lib/i18n';
 import { useWorkerSelf } from '../../lib/queries';
 import { AccountScreen } from '../../ui/AccountScreen';
 import { MenuGroup, MenuRow } from '../../ui/MenuRow';
-import { Rating, Row, VerificationBadge, spacing } from '../../ui';
+import { VerificationBadge, spacing } from '../../ui';
 
 export default function WorkerAccount() {
   const { t } = useI18n();
@@ -14,11 +15,19 @@ export default function WorkerAccount() {
     <AccountScreen
       badge={
         p ? (
-          <Row gap={spacing.sm} style={{ marginTop: 2 }}>
+          <View style={{ marginTop: spacing.xs }}>
             <VerificationBadge level={p.verificationLevel} />
-            {p.ratingCount ? <Rating value={p.ratingAvg} count={p.ratingCount} /> : null}
-          </Row>
+          </View>
         ) : null
+      }
+      counts={
+        p
+          ? [
+              { label: t('worker.rating'), value: p.ratingCount ? p.ratingAvg.toFixed(1) : t('worker.noRating') },
+              { label: t('provider.jobsDoneLabel'), value: String(p.jobsCompleted) },
+              { label: t('provider.experience'), value: t('common.years', { count: p.experienceYears }) },
+            ]
+          : undefined
       }
     >
       <MenuGroup title={t('profile.sectionWork')}>

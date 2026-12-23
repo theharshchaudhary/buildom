@@ -44,6 +44,18 @@ appId: com.buildom.app
 - tapOn: 'Request booking'
 - extendedWaitUntil: { visible: 'What needs doing.*', timeout: 30000 }
 - takeScreenshot: c06-book
+# On to the second step, and the phone's Back button returns to the first without losing the text.
+- tapOn: 'e.g. Fix leaking.*'
+- inputText: 'Kitchen tap leaking'
+- hideKeyboard
+- tapOn: "What's the problem.*"
+- inputText: 'It drips all night'
+- hideKeyboard
+- tapOn: 'Next'
+- extendedWaitUntil: { visible: 'When and where.*', timeout: 30000 }
+- takeScreenshot: c06b-book-when
+- back
+- extendedWaitUntil: { visible: 'Kitchen tap leaking', timeout: 30000 }
 - back
 - back
 - back

@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { ListEmpty } from '../../ui/ListEmpty';
+import { Figure } from '../../ui/Panel';
 import { Card, Row, Text, colors, radius, spacing } from '../../ui';
 
 interface Earnings {
@@ -91,18 +92,5 @@ export default function EarningsTab() {
         ListEmptyComponent={<ListEmpty query={q} icon="wallet-outline" message={t('worker.earningsEmpty')} />}
       />
     </SafeAreaView>
-  );
-}
-
-function Figure({ label, value }: { label: string; value: string }) {
-  return (
-    <Card style={{ flex: 1 }}>
-      <Text variant="caption" color={colors.textMuted}>
-        {label}
-      </Text>
-      <Text variant="h2" color={colors.primary}>
-        {value}
-      </Text>
-    </Card>
   );
 }

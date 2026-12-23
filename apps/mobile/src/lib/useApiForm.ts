@@ -37,5 +37,19 @@ export function useApiForm() {
     }
   }
 
-  return { fieldErrors, formError, submitting, submit, setFormError };
+  /** Checks one step of a longer form: shows the problems with these fields only. */
+  function check(schema: ZodTypeAny, values: unknown, fields: string[]) {
+    const parsed = schema.safeParse(values);
+    const errs: Record<string, string> = {};
+    for (const i of parsed.success ? [] : parsed.error.issues) if (fields.includes(i.path.join('.'))) errs[i.path.join('.')] ??= i.message;
+    setFieldErrors(errs);
+    return !Object.keys(errs).length;
+  }
+
+  /** Hides a field's problem as soon as it is being fixed. */
+  const clear = (field: string) => {
+    if (fieldErrors[field]) setFieldErrors(({ [field]: _, ...rest }) => rest);
+  };
+
+  return { fieldErrors, formError, submitting, submit, check, clear, setFormError };
 }

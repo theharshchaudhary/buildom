@@ -5,14 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/auth';
 import { useRefreshContent } from '../../lib/content';
 import { useI18n } from '../../lib/i18n';
-import { useBookings, useWorkerFeed, useWorkerSelf, type WorkerSelf } from '../../lib/queries';
+import { useAvatar, useBookings, useWorkerFeed, useWorkerSelf, type WorkerSelf } from '../../lib/queries';
+import type { Booking } from '../../lib/types';
+import { useAvailability } from '../../lib/useOpen';
 import { Banners } from '../../ui/Banners';
-import { BookingCard } from '../../ui/BookingCard';
+import { BookingCard, DateTile } from '../../ui/BookingCard';
 import { ListEmpty } from '../../ui/ListEmpty';
-import { NotificationBell } from '../../ui/NotificationBell';
+import { Counts, OpenSwitch, TopPanel } from '../../ui/Panel';
 import { JobCard } from '../../ui/JobCard';
 import { VerificationStatusCard } from '../../ui/VerificationStatusCard';
-import { Card, Text, colors, radius, spacing } from '../../ui';
+import { Card, Row, Text, colors, radius, spacing } from '../../ui';
 
 const ID_TYPES = ['CITIZENSHIP', 'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENSE'];
 
@@ -21,9 +23,16 @@ export default function WorkerJobs() {
   const { t } = useI18n();
   const { user } = useAuth();
   const self = useWorkerSelf();
+  const avatar = useAvatar();
   const refreshContent = useRefreshContent();
   const feed = useWorkerFeed();
-  const requests = (useBookings('active').data ?? []).filter((b) => b.status === 'REQUESTED');
+  const setAvailable = useAvailability();
+  const active = useBookings('active').data ?? [];
+  const requests = active.filter((b) => b.status === 'REQUESTED');
+  const agreed = active.filter((b) => b.status === 'CONFIRMED' || b.status === 'IN_PROGRESS');
+  const today = new Date().setHours(0, 0, 0, 0);
+  const next = agreed.filter((b) => b.scheduledAt && Date.parse(b.scheduledAt) >= today).sort((a, b) => a.scheduledAt!.localeCompare(b.scheduledAt!))[0];
+  const p = self.data;
   const verified = feed.data?.verified ?? false;
 
   return (
@@ -45,16 +54,23 @@ export default function WorkerJobs() {
         }
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md }}>
-              <View style={{ flex: 1 }}>
-                <Text variant="h1" color={colors.primary}>
-                  {t('home.greeting', { name: user?.fullName.split(' ')[0] ?? '' })}
-                </Text>
-                {!verified && !feed.isError ? <Text color={colors.textMuted}>{t('worker.getStarted')}</Text> : null}
-              </View>
-              <NotificationBell />
-            </View>
-            <Banners />
+            <TopPanel name={user?.fullName ?? ''} avatar={avatar} title={t('home.greeting', { name: user?.fullName.split(' ')[0] ?? '' })} place={p?.city}>
+              {verified && p ? (
+                <>
+                  <OpenSwitch on={p.isAvailable} label={t(p.isAvailable ? 'worker.available' : 'worker.notAvailable')} offHint={t('worker.notAvailableHint')} onChange={setAvailable} />
+                  <Counts
+                    items={[
+                      { label: t('worker.newRequests'), value: String(requests.length), alert: requests.length > 0 },
+                      { label: t('worker.upcoming'), value: String(agreed.length) },
+                      { label: t('worker.rating'), value: p.ratingCount ? p.ratingAvg.toFixed(1) : t('worker.noRating') },
+                    ]}
+                  />
+                </>
+              ) : !verified && !feed.isError ? (
+                <Text color={colors.textMuted}>{t('worker.getStarted')}</Text>
+              ) : null}
+            </TopPanel>
+            {next ? <NextJob booking={next} /> : null}
             {requests.length ? (
               <>
                 <Text variant="h2">{t('booking.needsAnswer')}</Text>
@@ -63,14 +79,53 @@ export default function WorkerJobs() {
                 ))}
               </>
             ) : null}
-            {verified ? <Text variant="h2">{t('job.nearYou')}</Text> : null}
+            <Banners />
+            {verified ? (
+              <Text variant="h2" style={{ marginTop: spacing.sm }}>
+                {t('job.nearYou')}
+              </Text>
+            ) : null}
             {self.data && !verified ? <Setup profile={self.data} /> : null}
           </View>
         }
-        renderItem={({ item }) => <JobCard job={item} showDescription />}
+        renderItem={({ item }) => <JobCard job={item} forWorker />}
         ListEmptyComponent={verified || feed.isError ? <ListEmpty query={feed} icon="briefcase-outline" message={t('job.noOpenJobs')} /> : undefined}
       />
     </SafeAreaView>
+  );
+}
+
+/** The soonest agreed job: when, what and where, ready to open. */
+function NextJob({ booking: b }: { booking: Booking }) {
+  const { t, locale } = useI18n();
+  const at = new Date(b.scheduledAt!).toLocaleTimeString(locale === 'ne' ? 'ne-NP' : 'en-GB', { hour: 'numeric', minute: '2-digit' });
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })}
+      accessibilityRole="button"
+      style={({ pressed }) => ({ backgroundColor: pressed ? colors.primaryPressed : colors.primary, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md })}
+    >
+      <Text variant="label" color={colors.textOnDark}>
+        {t('worker.nextJob')}
+      </Text>
+      <Row gap={spacing.md}>
+        <DateTile at={b.scheduledAt!} onDark />
+        <View style={{ flex: 1 }}>
+          <Text variant="h3" color={colors.textOnDark} numberOfLines={1}>
+            {b.job.title}
+          </Text>
+          <Text variant="caption" color={colors.textOnDark} numberOfLines={1}>
+            {[at, b.customer.fullName].join(', ')}
+          </Text>
+          {b.job.addressText ? (
+            <Text variant="caption" color={colors.textOnDark} numberOfLines={1}>
+              {b.job.addressText}
+            </Text>
+          ) : null}
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={colors.textOnDark} />
+      </Row>
+    </Pressable>
   );
 }
 

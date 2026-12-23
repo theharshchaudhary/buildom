@@ -1,14 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { setWaiting } from '../lib/guest';
 import { useI18n } from '../lib/i18n';
+import { useCategories } from '../lib/queries';
 import { LanguageToggle } from './LanguageToggle';
 import { MenuGroup, MenuRow } from './MenuRow';
+import { ServiceIcon } from './ServiceIcon';
+import { Steps } from './Steps';
 import { Button, Row, Screen, Text, colors, radius, spacing, type IconName } from './index';
 
 /** A tab that is empty until someone signs in: says what will be here. */
-export function GuestScreen({ title, icon, message, account = false }: { title: string; icon: IconName; message: string; account?: boolean }) {
+export function GuestScreen({ title, icon, message, steps, account = false }: { title: string; icon: IconName; message: string; steps?: 'jobs' | 'bookings'; account?: boolean }) {
   const { t } = useI18n();
   const open = (href: '/signup' | '/login') => {
     setWaiting(null);
@@ -33,6 +36,12 @@ export function GuestScreen({ title, icon, message, account = false }: { title: 
           <Button title={t('auth.login')} kind="outline" style={{ flex: 1, paddingHorizontal: spacing.sm }} onPress={() => open('/login')} />
         </Row>
       </View>
+      {steps ? (
+        <>
+          <Steps of={steps} />
+          <Services />
+        </>
+      ) : null}
       {account ? (
         <>
           <MenuGroup title={t('guest.earn')}>
@@ -46,5 +55,32 @@ export function GuestScreen({ title, icon, message, account = false }: { title: 
         </>
       ) : null}
     </Screen>
+  );
+}
+
+/** A few services to begin with. */
+function Services() {
+  const { t, name } = useI18n();
+  const categories = (useCategories().data ?? []).slice(0, 4);
+  if (!categories.length) return null;
+  return (
+    <View style={{ gap: spacing.md }}>
+      <Text variant="h3">{t('guest.startWith')}</Text>
+      <Row gap={spacing.sm} style={{ alignItems: 'stretch' }}>
+        {categories.map((c) => (
+          <Pressable
+            key={c.id}
+            onPress={() => router.push({ pathname: '/search', params: { categoryId: c.id } })}
+            accessibilityRole="button"
+            style={{ flex: 1, alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: 3, borderRadius: radius.lg, backgroundColor: colors.surface }}
+          >
+            <ServiceIcon name={c.icon} />
+            <Text variant="caption" numberOfLines={2} style={{ textAlign: 'center', fontSize: 11, lineHeight: 15 }}>
+              {name(c)}
+            </Text>
+          </Pressable>
+        ))}
+      </Row>
+    </View>
   );
 }

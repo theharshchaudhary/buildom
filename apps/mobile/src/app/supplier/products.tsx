@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
-import { FlatList, RefreshControl, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../lib/i18n';
 import { useMyShop } from '../../lib/queries';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { ProductImage } from '../../ui/ProductImage';
 import { ShopNotice } from '../../ui/ShopNotice';
-import { Badge, Button, Card, Row, Text, colors, spacing } from '../../ui';
+import { Badge, Button, Text, colors, radius, shadows, spacing } from '../../ui';
 
 export default function SupplierProducts() {
   const { t, npr } = useI18n();
@@ -27,21 +27,32 @@ export default function SupplierProducts() {
             <Button title={t('shop.addProduct')} kind="accent" icon="add-circle-outline" onPress={() => router.push('/product')} />
           </View>
         }
+        numColumns={2}
+        columnWrapperStyle={{ gap: spacing.md }}
         renderItem={({ item: p }) => (
-          <Card onPress={() => router.push({ pathname: '/product', params: { id: p.id } })}>
-            <Row gap={spacing.md}>
-              <ProductImage url={p.imageUrl} category={p.category} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="bodyStrong" numberOfLines={2}>
-                  {p.name}
-                </Text>
-                <Text color={colors.textMuted}>
-                  {npr(p.price)} {t('shop.perUnit', { unit: p.unit })}
-                </Text>
-                {p.hidden ? <Badge label={t('shop.hidden')} tone="danger" /> : !p.inStock ? <Badge label={t('shop.outOfStock')} tone="warning" /> : null}
+          <Pressable
+            onPress={() => router.push({ pathname: '/product', params: { id: p.id } })}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ flex: 1, maxWidth: '48.5%', backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm, opacity: pressed ? 0.85 : 1, ...shadows.card })}
+          >
+            <ProductImage url={p.imageUrl} category={p.category} size={104} wide />
+            {p.hidden || !p.inStock ? (
+              <View style={{ position: 'absolute', top: spacing.lg, left: spacing.lg }}>
+                <Badge label={t(p.hidden ? 'shop.hidden' : 'shop.outOfStock')} tone={p.hidden ? 'danger' : 'warning'} />
               </View>
-            </Row>
-          </Card>
+            ) : null}
+            <Text variant="label" numberOfLines={2} style={{ flex: 1 }}>
+              {p.name}
+            </Text>
+            <View>
+              <Text variant="h3" color={colors.primary}>
+                {npr(p.price)}
+              </Text>
+              <Text variant="caption" color={colors.textMuted}>
+                {t('shop.perUnit', { unit: p.unit })}
+              </Text>
+            </View>
+          </Pressable>
         )}
         ListEmptyComponent={<ListEmpty query={q} icon="pricetags-outline" message={t('shop.noOwnProducts')} />}
       />
