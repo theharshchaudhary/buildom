@@ -15,3 +15,4 @@ npm-debug.log*
 
 # deploy bundles (deploy/assemble-api.mjs)
 bundle/
+__pycache__/
