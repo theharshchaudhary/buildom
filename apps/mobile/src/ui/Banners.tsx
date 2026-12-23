@@ -2,10 +2,11 @@ import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { ImageBackground, Linking, Pressable, ScrollView, View } from 'react-native';
 import type { Role } from '@buildom/shared';
-import { mediaUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useContent } from '../lib/content';
 import { useI18n } from '../lib/i18n';
+import { bannerPhoto } from '../lib/photos';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Text, colors, radius, spacing } from './index';
 
 /** Screens that only make sense for some people. A banner for everyone must not lead others to them. */
@@ -38,11 +39,11 @@ export function Banners() {
             return (
               <Pressable key={b.id} onPress={open} disabled={!open} accessibilityRole={open ? 'button' : undefined} accessibilityLabel={title}>
                 <ImageBackground
-                  source={b.imageUrl ? { uri: mediaUrl(b.imageUrl) } : undefined}
+                  source={bannerPhoto(b)}
                   resizeMode="cover"
                   style={{ width: card, height: card / 2, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.primary }}
                 >
-                  <View style={{ flex: 1, justifyContent: 'flex-end', padding: spacing.lg, backgroundColor: b.imageUrl ? 'rgba(0,0,0,0.42)' : 'transparent' }}>
+                  <LinearGradient colors={[`${colors.primary}22`, `${colors.primary}F0`]} style={{ flex: 1, justifyContent: 'flex-end', padding: spacing.lg }}>
                     <Text variant="h2" color="#FFFFFF" numberOfLines={2}>
                       {title}
                     </Text>
@@ -51,7 +52,7 @@ export function Banners() {
                         {text}
                       </Text>
                     ) : null}
-                  </View>
+                  </LinearGradient>
                 </ImageBackground>
               </Pressable>
             );

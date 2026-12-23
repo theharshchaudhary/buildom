@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
+import { GuestScreen } from '../../ui/GuestScreen';
 import { useMyJobs } from '../../lib/queries';
 import { JobCard } from '../../ui/JobCard';
 import { ListEmpty } from '../../ui/ListEmpty';
@@ -9,6 +11,12 @@ import { Button, Text, colors, spacing } from '../../ui';
 
 /** Customer's posted jobs, with how many quotes each has. */
 export default function MyJobs() {
+  const { t } = useI18n();
+  if (!useAuth().user) return <GuestScreen title={t('tabs.myJobs')} icon="briefcase" message={t('guest.jobs')} />;
+  return <Jobs />;
+}
+
+function Jobs() {
   const { t } = useI18n();
   const q = useMyJobs();
   return (

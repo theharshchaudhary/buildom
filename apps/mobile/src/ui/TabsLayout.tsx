@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, Tabs } from 'expo-router';
-import { Platform } from 'react-native';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Role } from '@buildom/shared';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
-import { colors, type IconName } from './index';
+import { colors, shadows, type IconName } from './index';
 
 export interface TabDef {
   name: string;
@@ -13,19 +14,21 @@ export interface TabDef {
   iconActive: IconName;
 }
 
-/** Bottom tabs for one role. Anyone else is sent back to the role router. */
+/** Bottom tabs for one role. Guests see the customer's; anyone else is sent back to the role router. */
 export function RoleTabs({ role, tabs }: { role: Role; tabs: TabDef[] }) {
-  const { user } = useAuth();
+  const { user, guest } = useAuth();
   const { t } = useI18n();
-  if (!user || user.role !== role) return <Redirect href="/" />;
+  const { bottom } = useSafeAreaInsets();
+  if (user ? user.role !== role : !(guest && role === 'CUSTOMER')) return <Redirect href="/" />;
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSubtle,
-        tabBarLabelStyle: { fontFamily: 'Poppins_500Medium', fontSize: 11, lineHeight: 16 },
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, ...(Platform.OS === 'web' ? { height: 62, paddingBottom: 6 } : {}) },
+        tabBarLabelStyle: { fontFamily: 'Poppins_500Medium', fontSize: 11, lineHeight: 18 },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopWidth: 0, height: 70 + bottom, paddingTop: 7, paddingBottom: bottom + 5, ...shadows.raised },
+        tabBarIconStyle: { width: 56, height: 30 },
       }}
     >
       {tabs.map((tab) => (
@@ -34,8 +37,10 @@ export function RoleTabs({ role, tabs }: { role: Role; tabs: TabDef[] }) {
           name={tab.name}
           options={{
             title: t(tab.titleKey),
-            tabBarIcon: ({ color, focused, size }) => (
-              <Ionicons name={focused ? tab.iconActive : tab.icon} color={color as string} size={size} />
+            tabBarIcon: ({ color, focused }) => (
+              <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.primarySoft : 'transparent' }}>
+                <Ionicons name={focused ? tab.iconActive : tab.icon} color={color as string} size={22} />
+              </View>
             ),
           }}
         />

@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import type { Prisma } from '@prisma/client';
 import { BookingAction, bookingActionSchema, ComplaintStatus } from '@buildom/shared';
@@ -9,7 +10,7 @@ import { badRequest, forbidden, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
 import { BookingsService, recomputeRating } from '../marketplace/bookings.service';
-import { StorageService } from '../common/common.module';
+import { MAX_UPLOAD_BYTES, StorageService } from '../common/common.module';
 import { refundDue } from '../online/refunds';
 import { SettingsService } from '../settings/settings.service';
 
@@ -326,8 +327,9 @@ export class AdminController {
   // ---------- categories (req. 8.6) ----------
 
   @Get('categories')
-  categories() {
-    return this.prisma.serviceCategory.findMany({ orderBy: { sortOrder: 'asc' } });
+  async categories() {
+    const rows = await this.prisma.serviceCategory.findMany({ orderBy: { sortOrder: 'asc' } });
+    return rows.map(({ imageKey, ...c }) => ({ ...c, imageUrl: this.storage.publicUrl(imageKey) }));
   }
 
   @Can('lists')
@@ -344,6 +346,25 @@ export class AdminController {
     const c = await this.prisma.serviceCategory.update({ where: { id }, data: body });
     await this.activity.log(admin.id, 'category.update', 'ServiceCategory', id, body);
     return c;
+  }
+
+  @Can('lists')
+  @Post('categories/:id/image')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES } }))
+  async categoryImage(@CurrentUser() admin: AuthUser, @Param('id') id: string, @UploadedFile() file: Express.Multer.File) {
+    if (!(await this.prisma.serviceCategory.findUnique({ where: { id }, select: { id: true } }))) throw notFound('Category');
+    const { key } = await this.storage.save(file, 'public', 'categories');
+    await this.prisma.serviceCategory.update({ where: { id }, data: { imageKey: key } });
+    await this.activity.log(admin.id, 'category.update', 'ServiceCategory', id, { image: true });
+    return { ok: true };
+  }
+
+  @Can('lists')
+  @Delete('categories/:id/image')
+  async removeCategoryImage(@CurrentUser() admin: AuthUser, @Param('id') id: string) {
+    await this.prisma.serviceCategory.updateMany({ where: { id }, data: { imageKey: null } });
+    await this.activity.log(admin.id, 'category.update', 'ServiceCategory', id, { image: false });
+    return { ok: true };
   }
 
   // ---------- bookings (req. 8.4) ----------

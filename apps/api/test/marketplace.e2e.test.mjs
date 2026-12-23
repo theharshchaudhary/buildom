@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { API, ADMIN_PHONE, ADMIN_PASSWORD, randomPhone, noonIn, call, signup, PNG, KTM, LALITPUR } from './helpers.mjs';
+import { API, ADMIN_PHONE, ADMIN_PASSWORD, adminToken, randomPhone, noonIn, call, signup, PNG, KTM, LALITPUR } from './helpers.mjs';
 
 test('Phase 1 marketplace flow', async (t) => {
   const categories = (await call('GET', '/categories')).data;
@@ -13,7 +13,9 @@ test('Phase 1 marketplace flow', async (t) => {
   assert.equal(plumbing.nameNe, 'प्लम्बिङ', 'Nepali text survives the database round trip');
 
   const customer = await signup('CUSTOMER', 'Sita Shrestha');
-  const worker = await signup('WORKER', 'Ram Bahadur Thapa');
+  // A name of its own, so search finds this worker among those of earlier runs.
+  const workerName = `Ram Thapa ${randomPhone('')}`;
+  const worker = await signup('WORKER', workerName);
   let workerProfileId;
 
   await t.test('auth guards', async () => {
@@ -100,13 +102,35 @@ test('Phase 1 marketplace flow', async (t) => {
   });
 
   await t.test('search finds the verified worker nearby, not far away', async () => {
-    const near = await call('GET', `/providers?categoryId=${plumbing.id}&lat=${KTM.lat}&lng=${KTM.lng}&maxDistanceKm=10`);
+    const near = await call('GET', `/providers?categoryId=${plumbing.id}&lat=${KTM.lat}&lng=${KTM.lng}&maxDistanceKm=10&q=${encodeURIComponent(workerName)}`);
     const hit = near.data.items.find((w) => w.id === workerProfileId);
     assert.ok(hit, 'worker found');
     assert.ok(hit.distanceKm > 4 && hit.distanceKm < 7, `distance ${hit.distanceKm}`);
     // Pokhara is ~140 km away.
-    const far = await call('GET', `/providers?categoryId=${plumbing.id}&lat=28.2096&lng=83.9856&maxDistanceKm=20`);
+    const far = await call('GET', `/providers?categoryId=${plumbing.id}&lat=28.2096&lng=83.9856&maxDistanceKm=20&q=${encodeURIComponent(workerName)}`);
     assert.ok(!far.data.items.some((w) => w.id === workerProfileId));
+  });
+
+  await t.test('cards show their own past work, services the photo staff chose', async () => {
+    const mine = async () => (await call('GET', `/providers/${workerProfileId}`)).data;
+    const service = async () => (await call('GET', '/categories')).data.find((c) => c.id === plumbing.id);
+    const picture = () => new Blob([PNG], { type: 'image/png' });
+    assert.equal((await mine()).coverUrl, null);
+    const work = new FormData();
+    work.append('title', 'New tap');
+    work.append('files', picture(), 'tap.png');
+    assert.equal((await call('POST', '/worker/portfolio', { token: worker.token, form: work })).status, 201);
+    assert.match((await mine()).coverUrl, /portfolio/);
+
+    const admin = await adminToken();
+    const photo = new FormData();
+    photo.append('file', picture(), 'plumbing.png');
+    assert.equal((await call('POST', `/admin/categories/${plumbing.id}/image`, { token: customer.token, form: photo })).status, 403);
+    assert.equal((await call('POST', `/admin/categories/${plumbing.id}/image`, { token: admin, form: photo })).status, 201);
+    assert.match((await service()).imageUrl, /categories/);
+    assert.match((await mine()).categories.find((c) => c.id === plumbing.id).imageUrl, /categories/);
+    assert.equal((await call('DELETE', `/admin/categories/${plumbing.id}/image`, { token: admin })).status, 200);
+    assert.equal((await service()).imageUrl, null);
   });
 
   let bookingId;

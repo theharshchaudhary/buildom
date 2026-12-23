@@ -8,6 +8,7 @@ import { useContent } from '../lib/content';
 import { useI18n } from '../lib/i18n';
 import { useApiForm } from '../lib/useApiForm';
 import { useAuth } from '../lib/auth';
+import { askToJoin } from '../lib/guest';
 import { MenuGroup, MenuRow } from '../ui/MenuRow';
 import { Chip } from '../ui/Chip';
 import { Badge, Button, Card, ErrorBanner, Row, Screen, Text, TextField, colors, spacing } from '../ui';
@@ -29,11 +30,12 @@ export default function Support() {
   const { bookingId, title: bookingTitle } = useLocalSearchParams<{ bookingId?: string; title?: string }>();
   const { t, locale } = useI18n();
   const { user } = useAuth();
+  const role = user?.role ?? 'CUSTOMER';
   const { brand, faqs, pages } = useContent();
   const ne = locale === 'ne';
-  const questions = faqs.filter((f) => f.audience === 'ALL' || f.audience === user?.role);
+  const questions = faqs.filter((f) => f.audience === 'ALL' || f.audience === role);
   const qc = useQueryClient();
-  const mine = useQuery({ queryKey: ['complaints'], queryFn: () => api<Complaint[]>('GET', '/complaints/mine') });
+  const mine = useQuery({ queryKey: ['complaints'], queryFn: () => api<Complaint[]>('GET', '/complaints/mine'), enabled: !!user });
   const [writing, setWriting] = useState(!!bookingId);
   const [type, setType] = useState<ComplaintType>(bookingId ? 'POOR_QUALITY' : 'OTHER');
   const [subject, setSubject] = useState('');
@@ -86,7 +88,8 @@ export default function Support() {
           </Row>
         </Card>
       ) : (
-        <Button title={t('support.newComplaint')} kind="accent" icon="chatbox-ellipses-outline" onPress={() => { setSent(false); setWriting(true); }} />
+        <Button title={t('support.newComplaint')} kind="accent" icon="chatbox-ellipses-outline" onPress={() => {
+          if (!user) return askToJoin('/support'); setSent(false); setWriting(true); }} />
       )}
 
       {mine.data?.length ? <Text variant="h2">{t('support.myComplaints')}</Text> : null}

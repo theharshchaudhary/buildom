@@ -1,6 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable } from 'react-native';
+import { useAuth } from '../lib/auth';
 import { useCanSave, useToggleFavourite } from '../lib/favourites';
+import { askToJoin } from '../lib/guest';
 import { useI18n } from '../lib/i18n';
 import { colors } from './index';
 
@@ -9,10 +11,11 @@ export function HeartButton({ kind, id }: { kind: 'workers' | 'shops'; id: strin
   const { t } = useI18n();
   const canSave = useCanSave();
   const { saved, toggle } = useToggleFavourite(kind, id);
-  if (!canSave) return null;
+  const { user } = useAuth();
+  if (user && !canSave) return null;
   return (
     <Pressable
-      onPress={toggle}
+      onPress={user ? toggle : () => askToJoin({ pathname: kind === 'workers' ? '/provider/[id]' : '/shop/[id]', params: { id } })}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityState={{ selected: saved }}

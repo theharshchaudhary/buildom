@@ -336,6 +336,8 @@ model ServiceCategory {
   nameEn    String
   nameNe    String
   icon      String
+  /// A photo of this kind of work. Without one the app uses its own.
+  imageKey  String?
   active    Boolean @default(true)
   sortOrder Int     @default(0)
 

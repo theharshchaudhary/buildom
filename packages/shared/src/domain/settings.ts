@@ -21,10 +21,17 @@ export interface BooleanSetting {
   hint: string;
   default: boolean;
 }
-export type SettingGroup = 'Accounts' | 'Bookings' | 'Quotes' | 'Pricing' | 'Payments' | 'Verification' | 'Invitations';
+export type SettingGroup = 'Home screen' | 'Accounts' | 'Bookings' | 'Quotes' | 'Pricing' | 'Payments' | 'Verification' | 'Invitations';
 export type SettingDefinition = NumberSetting | BooleanSetting;
 
 export const SETTINGS = {
+  homeSlides: {
+    type: 'boolean',
+    group: 'Home screen',
+    label: 'Show the built-in slides',
+    hint: 'The big photo cards at the top of the app: finding a worker, planning a house, buying materials. Your own banners always come first. Their words are under Wording.',
+    default: true,
+  },
   signupsOpen: {
     type: 'boolean',
     group: 'Accounts',

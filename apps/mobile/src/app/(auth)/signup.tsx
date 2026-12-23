@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { signupCompleteSchema } from '@buildom/shared';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { api } from '../../lib/api';
@@ -19,7 +19,8 @@ const detailsSchema = signupCompleteSchema.omit({ code: true });
  */
 export default function Signup() {
   const { t, locale } = useI18n();
-  const [role, setRole] = useState<'CUSTOMER' | 'WORKER' | 'SUPPLIER'>('CUSTOMER');
+  const wanted = useLocalSearchParams<{ role?: string }>().role;
+  const [role, setRole] = useState<'CUSTOMER' | 'WORKER' | 'SUPPLIER'>(wanted === 'WORKER' || wanted === 'SUPPLIER' ? wanted : 'CUSTOMER');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');

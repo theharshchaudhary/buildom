@@ -11,6 +11,8 @@ export interface PublicConfig {
   emergencyResponseMinutes: number;
   providerResponseHours: number;
   signupsOpen: boolean;
+  /** Whether the app's own slides show at the top of the home screen. */
+  homeSlides?: boolean;
   buildCostBasic?: number;
   buildCostStandard?: number;
   buildCostPremium?: number;
@@ -59,8 +61,8 @@ export interface ProviderProfile extends ProviderCard {
 export const useProvider = (id: string) =>
   useQuery({ queryKey: ['provider', id], queryFn: () => api<ProviderProfile>('GET', `/providers/${id}`, { auth: false }) });
 
-export const useBookings = (scope: 'active' | 'past' | 'all') =>
-  useQuery({ queryKey: ['bookings', scope], queryFn: () => api<Booking[]>('GET', '/bookings', { query: { scope } }), refetchInterval: LIVE_MS });
+export const useBookings = (scope: 'active' | 'past' | 'all', enabled = true) =>
+  useQuery({ queryKey: ['bookings', scope], queryFn: () => api<Booking[]>('GET', '/bookings', { query: { scope } }), refetchInterval: LIVE_MS, enabled });
 
 export const useWorkerFeed = () =>
   useQuery({

@@ -32,6 +32,8 @@ export interface Category {
   nameEn: string;
   nameNe: string;
   icon: string;
+  /** Missing from older servers. */
+  imageUrl?: string | null;
 }
 
 export interface ProviderCard {
@@ -41,7 +43,9 @@ export interface ProviderCard {
   providerType?: ProviderType;
   companyName?: string | null;
   avatarUrl: string | null;
-  categories: Pick<Category, 'id' | 'slug' | 'nameEn' | 'nameNe'>[];
+  /** Newest photo of their own work. */
+  coverUrl?: string | null;
+  categories: Pick<Category, 'id' | 'slug' | 'nameEn' | 'nameNe' | 'imageUrl'>[];
   experienceYears: number;
   hourlyRate: number | null;
   halfDayRate: number | null;

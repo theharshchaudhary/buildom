@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useGo } from '../../lib/guest';
 import { ActivityIndicator, FlatList, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { setQuantity, useCart } from '../../lib/cart';
@@ -17,6 +18,7 @@ export default function ShopScreen() {
   const { t, npr } = useI18n();
   const q = useShop(id);
   const cart = useCart(id);
+  const go = useGo();
   const shop = q.data;
   if (!shop) {
     return (
@@ -64,7 +66,7 @@ export default function ShopScreen() {
           <Button
             title={t('shop.viewOrder', { amount: npr(total) })}
             kind="accent"
-            onPress={() => router.push({ pathname: '/checkout/[shopId]', params: { shopId: shop.id, ...(projectId ? { projectId } : {}) } })}
+            onPress={() => go({ pathname: '/checkout/[shopId]', params: { shopId: shop.id, ...(projectId ? { projectId } : {}) } })}
           />
         </View>
       ) : null}

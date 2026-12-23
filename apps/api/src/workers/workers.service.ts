@@ -30,7 +30,9 @@ export const cardSelect = {
   ratingCount: true,
   jobsCompleted: true,
   user: { select: { fullName: true, avatarKey: true } },
-  skills: { select: { category: { select: { id: true, slug: true, nameEn: true, nameNe: true } } } },
+  skills: { select: { category: { select: { id: true, slug: true, nameEn: true, nameNe: true, imageKey: true } } } },
+  // The newest past-work photo is the cover of the card.
+  portfolio: { where: { mediaKeys: { isEmpty: false } }, orderBy: { createdAt: 'desc' }, take: 1, select: { mediaKeys: true } },
 } satisfies Prisma.WorkerProfileSelect;
 
 type CardRow = Prisma.WorkerProfileGetPayload<{ select: typeof cardSelect }>;
@@ -50,7 +52,8 @@ export class WorkersService {
       providerType: w.providerType,
       companyName: w.companyName,
       avatarUrl: this.storage.publicUrl(w.user.avatarKey),
-      categories: w.skills.map((s) => s.category),
+      categories: w.skills.map(({ category: { imageKey, ...c } }) => ({ ...c, imageUrl: this.storage.publicUrl(imageKey) })),
+      coverUrl: this.storage.publicUrl(w.portfolio.find((p) => p.mediaKeys.length)?.mediaKeys[0] ?? null),
       experienceYears: w.experienceYears,
       hourlyRate: w.hourlyRate,
       halfDayRate: w.halfDayRate,

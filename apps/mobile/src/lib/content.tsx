@@ -52,25 +52,38 @@ export function ContentProvider({ children }: { children: ReactNode }) {
   const [content, setContent] = useState<AppContent | null>(null);
   const saved = useRef('');
   const checkedAt = useRef(0);
+  const loading = useRef<Promise<AppContent> | null>(null);
 
-  const load = useCallback(async () => {
-    const fresh = await api<AppContent>('GET', '/content', { auth: false });
-    checkedAt.current = Date.now();
-    const text = JSON.stringify(fresh);
-    if (text === saved.current) return null;
-    saved.current = text;
-    void AsyncStorage.setItem(KEY, text).catch(() => {});
-    return fresh;
+  /** The newest content. Android says "active" while the app is still starting, so two callers share one download. */
+  const load = useCallback(() => {
+    loading.current ??= api<AppContent>('GET', '/content', { auth: false })
+      .then((fresh) => {
+        checkedAt.current = Date.now();
+        const text = JSON.stringify(fresh);
+        if (text !== saved.current) {
+          saved.current = text;
+          void AsyncStorage.setItem(KEY, text).catch(() => {});
+        }
+        return fresh;
+      })
+      .finally(() => {
+        loading.current = null;
+      });
+    return loading.current;
   }, []);
 
+  const shown = useRef('');
   const show = useCallback((c: AppContent) => {
+    const text = JSON.stringify(c);
+    if (text === shown.current) return;
+    if (!shown.current) applyBrandColors(c.brand.primary, c.brand.accent);
+    shown.current = text;
     applyWording(c);
     setContent(c);
   }, []);
   const refresh = useCallback(async () => {
     try {
-      const fresh = await load();
-      if (fresh) show(fresh);
+      show(await load());
     } catch {
       // Offline: keep what we have.
     }
@@ -81,7 +94,6 @@ export function ContentProvider({ children }: { children: ReactNode }) {
     const start = (c: AppContent) => {
       if (started) return;
       started = true;
-      applyBrandColors(c.brand.primary, c.brand.accent);
       show(c);
     };
     void (async () => {
@@ -99,8 +111,8 @@ export function ContentProvider({ children }: { children: ReactNode }) {
       try {
         const fresh = await load();
         clearTimeout(timer);
-        if (started && fresh) show(fresh);
-        else start(fresh ?? old ?? builtIn());
+        if (started) show(fresh);
+        else start(fresh);
       } catch {
         clearTimeout(timer);
         start(old ?? builtIn());

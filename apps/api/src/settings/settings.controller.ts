@@ -44,8 +44,8 @@ export class PublicConfigController {
   @Public()
   @Get()
   async read() {
-    const { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium, referralReward } = await this.settings.all();
+    const { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium, homeSlides, referralReward } = await this.settings.all();
     const [push, email] = await Promise.all([this.channels.pushApp(), this.channels.emailReady()]);
-    return { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium, referralReward, push, email };
+    return { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium, homeSlides, referralReward, push, email };
   }
 }

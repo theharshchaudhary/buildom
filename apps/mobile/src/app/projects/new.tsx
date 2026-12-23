@@ -1,6 +1,6 @@
 import { createProjectSchema } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { api } from '../../lib/api';
@@ -19,12 +19,14 @@ export default function NewProject() {
   const { t, npr } = useI18n();
   const qc = useQueryClient();
   const config = usePublicConfig().data;
+  // Filled in when they come from the house on the home screen.
+  const from = useLocalSearchParams<{ area?: string; budget?: string }>();
   const [name, setName] = useState('');
   const types = useList('PROJECT_TYPE').choices();
   const [type, setType] = useState(types[0]?.key ?? '');
   const [address, setAddress] = useState('');
-  const [area, setArea] = useState('');
-  const [budget, setBudget] = useState('');
+  const [area, setArea] = useState(from.area ?? '');
+  const [budget, setBudget] = useState(from.budget ?? '');
   const { fieldErrors, formError, submitting, submit } = useApiForm();
 
   // Only a new house can be priced by floor area. Staff set the rates; 0 hides one.

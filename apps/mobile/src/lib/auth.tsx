@@ -7,6 +7,7 @@ import { storage } from './storage';
 import type { AuthResponse, SessionUser } from './types';
 
 const KEY = 'buildom.session';
+const GUEST_KEY = 'buildom.guest';
 
 interface Session {
   accessToken: string;
@@ -19,6 +20,9 @@ interface AuthState {
   user: SessionUser | null;
   /** Changes on login and on every renewal; null when logged out. */
   sessionKey: string | null;
+  /** Looking around without an account. Remembered, so the app opens on the home screen next time. */
+  guest: boolean;
+  explore: () => void;
   signIn: (res: AuthResponse) => Promise<void>;
   signOut: () => Promise<void>;
   updateUser: (patch: Partial<SessionUser>) => void;
@@ -29,16 +33,21 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
+  const [guest, setGuest] = useState(false);
   const sessionRef = useRef<Session | null>(null);
   const refreshing = useRef<Promise<string | null> | null>(null);
 
   const qc = useQueryClient();
   const persist = useCallback(async (s: Session | null) => {
-    // Nothing one person loaded may show up for the next one on this phone.
-    if (s?.user.id !== sessionRef.current?.user.id) {
+    const before = sessionRef.current?.user.id;
+    // Nothing one person loaded may show up for the next one on this phone. A guest signing in keeps what they picked.
+    if (before && s?.user.id !== before) {
       qc.clear();
       clearCarts();
     }
+    if (!before && s) void qc.invalidateQueries();
+    setGuest(false);
+    void storage.remove(GUEST_KEY).catch(() => {});
     sessionRef.current = s;
     setSession(s);
     if (s) await storage.set(KEY, JSON.stringify(s));
@@ -46,9 +55,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [qc]);
 
   useEffect(() => {
-    storage
-      .get(KEY)
-      .then((raw) => {
+    Promise.all([storage.get(KEY), storage.get(GUEST_KEY)])
+      .then(([raw, looking]) => {
+        setGuest(!raw && looking === '1');
         if (raw) {
           const s = JSON.parse(raw) as Session;
           sessionRef.current = s;
@@ -91,6 +100,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       user: session?.user ?? null,
       sessionKey: session?.refreshToken ?? null,
+      guest: guest && !session,
+      explore: () => {
+        setGuest(true);
+        void storage.set(GUEST_KEY, '1').catch(() => {});
+      },
       signIn: (res) => persist(res),
       signOut: async () => {
         const s = sessionRef.current;
@@ -102,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (s) void persist({ ...s, user: { ...s.user, ...patch } });
       },
     }),
-    [ready, session, persist],
+    [ready, session, guest, persist],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

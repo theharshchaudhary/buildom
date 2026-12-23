@@ -17,6 +17,13 @@ export async function editCategory(_: ActionResult, form: FormData): Promise<Act
   return change('Saved.', () => api('PATCH', `/admin/categories/${text(form, 'id')}`, { body: { ...both(form, 'name'), icon: text(form, 'icon'), active: on(form, 'active') } }));
 }
 
+export async function setCategoryImage(id: string, form: FormData): Promise<ActionResult> {
+  return change('Photo saved.', () => api('POST', `/admin/categories/${id}/image`, { form }));
+}
+export async function removeCategoryImage(_: ActionResult, form: FormData): Promise<ActionResult> {
+  return change(null, () => api('DELETE', `/admin/categories/${text(form, 'id')}/image`));
+}
+
 export async function moveCategory(_: ActionResult, form: FormData): Promise<ActionResult> {
   return change(null, async () => {
     const rows = await api<CategoryRow[]>('GET', '/admin/categories');

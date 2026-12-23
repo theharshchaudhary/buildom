@@ -263,6 +263,7 @@ export interface OrderDetail extends Omit<OrderRow, 'items' | 'buyer' | 'shop'> 
 
 export interface CategoryRow {
   id: string;
+  imageUrl: string | null;
   slug: string;
   nameEn: string;
   nameNe: string;

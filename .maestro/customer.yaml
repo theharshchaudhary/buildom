@@ -6,6 +6,19 @@ appId: com.buildom.app
 - extendedWaitUntil: { visible: 'EN', timeout: 90000 }
 - tapOn: 'EN'
 - takeScreenshot: c01-welcome
+# Looking around needs no account; booking asks for one.
+- tapOn: 'Look around first'
+- extendedWaitUntil: { visible: 'Plumbing', timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: g01-home
+- tapOn: 'Plumbing'
+- extendedWaitUntil: { visible: 'Ram Bahadur Thapa', timeout: 30000 }
+- tapOn: { text: 'Ram Bahadur Thapa', index: 0 }
+- extendedWaitUntil: { visible: 'Request booking', timeout: 30000 }
+- takeScreenshot: g02-provider
+- tapOn: 'Request booking'
+- extendedWaitUntil: { visible: 'Create an account to book', timeout: 30000 }
+- takeScreenshot: g03-join
 - tapOn: 'I already have an account'
 - tapOn: { id: 'login-phone' }
 - inputText: '9841000001'
@@ -15,6 +28,10 @@ appId: com.buildom.app
 - hideKeyboard
 - takeScreenshot: c02-login
 - tapOn: { text: 'Log in', below: 'Forgot password.*' }
+# Straight on to the booking they wanted, then back to their own home.
+- extendedWaitUntil: { visible: 'What needs doing.*', timeout: 60000 }
+- takeScreenshot: g04-book
+- back
 - extendedWaitUntil: { visible: 'Namaste, .*', timeout: 60000 }
 - extendedWaitUntil: { visible: 'Plumbing', timeout: 30000 }
 - takeScreenshot: c03-home

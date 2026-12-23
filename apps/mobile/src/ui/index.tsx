@@ -321,9 +321,11 @@ export function Avatar({ uri, name, size = 48 }: { uri?: string; name: string; s
 
 export function EmptyState({ icon, message }: { icon: IconName; message: string }) {
   return (
-    <View style={{ alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxxl }}>
-      <Ionicons name={icon} size={36} color={colors.textSubtle} />
-      <Text color={colors.textMuted} style={{ textAlign: 'center' }}>
+    <View style={{ alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.xxxl, paddingHorizontal: spacing.xl }}>
+      <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={36} color={colors.primary} />
+      </View>
+      <Text color={colors.textMuted} style={{ textAlign: 'center', maxWidth: 280 }}>
         {message}
       </Text>
     </View>

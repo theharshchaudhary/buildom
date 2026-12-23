@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import { ActionForm, Submit } from '@/components/ActionForm';
+import { PictureUpload } from '@/components/PictureUpload';
 import { AppIcon, IconPicker } from '@/components/IconPicker';
 import { Both, EditRow, Mover, Tick } from '@/components/forms';
 import { PageHeader, Pill, Sheet, btn } from '@/components/ui';
 import { api } from '@/lib/api';
+import { mediaUrl } from '@/lib/brand';
 import { getStaff } from '@/lib/staff';
 import type { CategoryRow } from '@/lib/types';
-import { createCategory, editCategory, moveCategory } from './actions';
+import { createCategory, editCategory, moveCategory, removeCategoryImage, setCategoryImage } from './actions';
 
 export const metadata: Metadata = { title: 'Services' };
 
@@ -42,6 +44,20 @@ export default async function CategoriesPage() {
                         <Tick name="active" label="Show in the apps" hint="Hidden services keep their workers and past jobs." checked={c.active} />
                         <Submit className={btn.primary}>Save service</Submit>
                       </ActionForm>
+                      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-rule pt-5">
+                        {c.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={mediaUrl(c.imageUrl)} alt="" className="h-16 w-28 rounded-lg object-cover" />
+                        ) : null}
+                        <PictureUpload upload={setCategoryImage.bind(null, c.id)} label={c.imageUrl ? 'Change photo' : 'Add a photo'} />
+                        {c.imageUrl ? (
+                          <ActionForm action={removeCategoryImage}>
+                            <input type="hidden" name="id" value={c.id} />
+                            <Submit className={btn.quiet}>Remove photo</Submit>
+                          </ActionForm>
+                        ) : null}
+                        <p className="basis-full text-[13px] text-ink-muted">Shown on workers who have no photos of their own work yet. Without one, the app uses its built-in photo.</p>
+                      </div>
                     </EditRow>
                   ) : (
                     <div className="flex flex-wrap items-center gap-3 px-5 py-3 text-[15px]">{row}</div>

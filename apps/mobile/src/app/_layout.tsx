@@ -6,7 +6,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/poppins';
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
+import { Stack, router, usePathname, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -14,6 +14,7 @@ import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '@buildom/shared';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { isPrivate, setWaiting } from '../lib/guest';
 import { ContentProvider } from '../lib/content';
 import { I18nProvider, useI18n } from '../lib/i18n';
 import { usePush } from '../lib/push';
@@ -35,6 +36,15 @@ function Root() {
   useEffect(() => {
     if (ready && fontsLoaded) SplashScreen.hideAsync();
   }, [ready, fontsLoaded]);
+
+  // A link or an expired login can lead to a screen that needs an account: ask, then go on to it.
+  const path = usePathname();
+  const locked = ready && fontsLoaded && !sessionKey && isPrivate(path as Href);
+  useEffect(() => {
+    if (!locked) return;
+    setWaiting(path as Href);
+    router.replace('/join');
+  }, [locked, path]);
 
   if (!ready || !fontsLoaded) return null;
   return (

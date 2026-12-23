@@ -1,15 +1,19 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { mediaUrl } from '../../lib/api';
+import { useGo } from '../../lib/guest';
 import { useI18n } from '../../lib/i18n';
 import { useProvider } from '../../lib/queries';
 import { HeartButton } from '../../ui/HeartButton';
-import { Avatar, Badge, Button, Card, EmptyState, Rating, Row, Screen, Text, VerificationBadge, colors, radius, spacing } from '../../ui';
+import { coverPhoto } from '../../ui/ProviderCardView';
+import { Avatar, Badge, Button, Card, EmptyState, Rating, Row, Text, VerificationBadge, colors, radius, spacing } from '../../ui';
 
 /** Public provider profile (req. 3.5). */
 export default function ProviderProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, name, npr } = useI18n();
+  const go = useGo();
   const q = useProvider(id);
   const p = q.data;
 
@@ -17,23 +21,26 @@ export default function ProviderProfile() {
   if (!p) return <EmptyState icon="person-outline" message={t('common.somethingWrong')} />;
 
   return (
-    <Screen edges={['bottom']}>
+    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen options={{ title: p.companyName ?? p.fullName, headerRight: () => <HeartButton kind="workers" id={p.id} /> }} />
+      <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxl }}>
+      <Image source={coverPhoto(p)} style={{ width: '100%', height: 190, backgroundColor: colors.surfaceMuted }} resizeMode="cover" />
+      <View style={{ padding: spacing.xl, paddingTop: 0, gap: spacing.lg, marginTop: -spacing.xxxl }}>
       <Card>
-        <Row gap={spacing.lg}>
-          <Avatar uri={mediaUrl(p.avatarUrl)} name={p.companyName ?? p.fullName} size={72} />
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <Text variant="h2">{p.companyName ?? p.fullName}</Text>
-            {p.companyName ? <Text>{p.fullName}</Text> : null}
-            <Text color={colors.textMuted}>{p.categories.map(name).join(', ')}</Text>
-            <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
-              {p.providerType && p.providerType !== 'INDIVIDUAL' ? <Badge label={t(`provider.type.${p.providerType}`)} tone="accent" /> : null}
-              <VerificationBadge level={p.verificationLevel} />
-              <Badge label={t(p.isAvailable ? 'provider.available' : 'provider.unavailable')} tone={p.isAvailable ? 'success' : 'neutral'} />
-              {p.acceptsEmergency ? <Badge label={t('provider.takesEmergency')} tone="danger" icon="flash" /> : null}
-            </Row>
-          </View>
-        </Row>
+        <View style={{ marginTop: -spacing.huge, alignSelf: 'flex-start', borderRadius: 48, borderWidth: 4, borderColor: colors.surface, backgroundColor: colors.surface }}>
+          <Avatar uri={mediaUrl(p.avatarUrl)} name={p.companyName ?? p.fullName} size={80} />
+        </View>
+        <View style={{ gap: spacing.xs, marginTop: spacing.sm }}>
+          <Text variant="h1">{p.companyName ?? p.fullName}</Text>
+          {p.companyName ? <Text>{p.fullName}</Text> : null}
+          <Text color={colors.textMuted}>{p.categories.map(name).join(', ')}</Text>
+          <Row gap={spacing.sm} style={{ flexWrap: 'wrap', marginTop: spacing.xs }}>
+            {p.providerType && p.providerType !== 'INDIVIDUAL' ? <Badge label={t(`provider.type.${p.providerType}`)} tone="accent" /> : null}
+            <VerificationBadge level={p.verificationLevel} />
+            <Badge label={t(p.isAvailable ? 'provider.available' : 'provider.unavailable')} tone={p.isAvailable ? 'success' : 'neutral'} />
+            {p.acceptsEmergency ? <Badge label={t('provider.takesEmergency')} tone="danger" icon="flash" /> : null}
+          </Row>
+        </View>
         <Row style={{ justifyContent: 'space-around', marginTop: spacing.lg }}>
           <Stat label={t('provider.experience')} value={t('common.years', { count: p.experienceYears })} />
           <Stat label={t('provider.reviews', { count: p.ratingCount })} value={<Rating value={p.ratingAvg} />} />
@@ -128,14 +135,25 @@ export default function ProviderProfile() {
         </View>
       ) : null}
 
-      <Button
-        title={t('provider.requestBooking')}
-        kind="accent"
-        icon="calendar-outline"
-        disabled={!p.isAvailable}
-        onPress={() => router.push({ pathname: '/book/[workerId]', params: { workerId: p.id } })}
-      />
-    </Screen>
+      </View>
+      </ScrollView>
+      <Row gap={spacing.lg} style={{ paddingHorizontal: spacing.xl, paddingVertical: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+        {p.hourlyRate ? (
+          <View>
+            <Text variant="caption" color={colors.textMuted}>
+              {t('provider.rate')}
+            </Text>
+            <Text variant="h2" color={colors.primary}>
+              {npr(p.hourlyRate)}
+              <Text variant="caption" color={colors.textMuted}>
+                {t('common.perHour')}
+              </Text>
+            </Text>
+          </View>
+        ) : null}
+        <Button title={t('provider.requestBooking')} kind="accent" style={{ flex: 1 }} disabled={!p.isAvailable} onPress={() => go({ pathname: '/book/[workerId]', params: { workerId: p.id } })} />
+      </Row>
+    </SafeAreaView>
   );
 }
 
