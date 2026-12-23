@@ -1,8 +1,9 @@
 import { updateProfileSchema } from '@buildom/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { goBack } from '../lib/goBack';
 import { api, mediaUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
@@ -75,7 +76,7 @@ export default function EditProfile() {
             await api('PATCH', '/me', { body: data });
             if (data.fullName) updateUser({ fullName: data.fullName });
             await qc.invalidateQueries({ queryKey: ['me'] });
-            router.back();
+            goBack();
           })
         }
       />

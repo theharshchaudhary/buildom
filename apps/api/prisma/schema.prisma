@@ -78,6 +78,13 @@ enum QuoteStatus {
   EXPIRED
 }
 
+enum PricingModel {
+  FIXED
+  HOURLY
+  HALF_DAY
+  FULL_DAY
+}
+
 enum BookingStatus {
   REQUESTED
   CONFIRMED
@@ -132,6 +139,7 @@ model User {
   complaintsAgainst Complaint[]   @relation("ComplaintAgainst")
   notifications   Notification[]
   activity        ActivityLog[]
+  messages        Message[]
   docsReviewed    VerificationDocument[] @relation("DocReviewer")
 
   @@index([role, status])
@@ -214,6 +222,12 @@ model WorkerProfile {
   baseLat            Float?
   baseLng            Float?
   serviceRadiusKm    Int                @default(10)
+  halfDayRate        Int?
+  fullDayRate        Int?
+  acceptsEmergency   Boolean            @default(false)
+  workDays           Int[]              @default([0, 1, 2, 3, 4, 5, 6]) // 0 = Sunday, Nepal time
+  workStartHour      Int                @default(7)
+  workEndHour        Int                @default(20)
   isAvailable        Boolean            @default(true)
   verificationLevel  Int                @default(1) // 1 Registered … 4 Buildom Trusted
   verificationStatus VerificationStatus @default(NOT_SUBMITTED)
@@ -345,7 +359,11 @@ model Booking {
   quote          Quote?        @relation(fields: [quoteId], references: [id])
   status         BookingStatus @default(REQUESTED)
   scheduledAt    DateTime?
-  agreedAmount   Int? // NPR
+  agreedAmount   Int? // NPR, including any emergency fee
+  pricingModel   PricingModel  @default(FIXED)
+  hours          Int?
+  isEmergency    Boolean       @default(false)
+  emergencyFee   Int           @default(0)
   respondBy      DateTime // provider must approve before this
   confirmedAt    DateTime?
   startedAt      DateTime?
@@ -357,12 +375,27 @@ model Booking {
   updatedAt      DateTime      @updatedAt
 
   events     BookingEvent[]
+  messages   Message[]
   review     Review?
   complaints Complaint[]
 
   @@index([customerId, status])
   @@index([workerId, status])
   @@index([status, respondBy])
+}
+
+/// Chat between the customer and worker of a booking.
+model Message {
+  id        String    @id @default(cuid())
+  bookingId String
+  booking   Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User      @relation(fields: [senderId], references: [id])
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([bookingId, createdAt])
 }
 
 /// Every booking status change, for history and audit.

@@ -128,6 +128,10 @@ export interface BookingDetail {
   respondBy: string;
   createdAt: string;
   statusReason: string | null;
+  pricingModel: 'FIXED' | 'HOURLY' | 'HALF_DAY' | 'FULL_DAY';
+  hours: number | null;
+  isEmergency: boolean;
+  emergencyFee: number;
   job: { id: string; title: string; description: string; addressText: string | null; category: { nameEn: string; nameNe: string } };
   customer: { id: string; fullName: string; phone: string | null };
   worker: { id: string; userId: string; verificationLevel: number; ratingAvg: number; user: { fullName: string; phone: string | null } };

@@ -22,6 +22,7 @@ export function describeAction(action: string): string {
     'category.create': 'added a service',
     'category.update': 'edited a service',
     'review.hide': 'hid a review',
+    'booking.messages_viewed': 'read the messages on a booking',
     'booking.cancel': 'cancelled a booking',
     'booking.resolve_completed': 'resolved a dispute as completed',
     'booking.resolve_cancelled': 'resolved a dispute as cancelled',

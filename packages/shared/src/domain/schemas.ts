@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ComplaintType, DocumentType, Locale } from './enums';
+import { PricingModel } from './pricing';
 
 /**
  * Request schemas shared by the API (validation) and clients (forms).
@@ -104,6 +105,8 @@ export const addressSchema = z
 
 // ---------- worker profile ----------
 
+const workHour = z.number().int().min(0).max(24);
+
 export const workerProfileSchema = z.object({
   bio: z.string().trim().max(1000).optional(),
   dateOfBirth: z.coerce.date().optional(),
@@ -117,6 +120,16 @@ export const workerProfileSchema = z.object({
   baseLng: longitude.optional(),
   serviceRadiusKm: z.number().int().min(1).max(100).default(10),
   isAvailable: z.boolean().default(true),
+  halfDayRate: z.number().int().min(1).max(1_000_000).nullable().optional(),
+  fullDayRate: z.number().int().min(1).max(1_000_000).nullable().optional(),
+  acceptsEmergency: z.boolean().optional(),
+  /** Nepal time. 0 = Sunday. Left out means unchanged. */
+  workDays: z.array(z.number().int().min(0).max(6)).min(1, 'errors.pickWorkDay').max(7).optional(),
+  workStartHour: workHour.optional(),
+  workEndHour: workHour.optional(),
+}).refine((w) => w.workStartHour === undefined || w.workEndHour === undefined || w.workStartHour < w.workEndHour, {
+  message: 'errors.workHours',
+  path: ['workEndHour'],
 });
 
 export const portfolioItemSchema = z.object({
@@ -190,8 +203,15 @@ export const directBookingSchema = jobBaseSchema
   .extend({
     targetWorkerId: z.string().min(1),
     scheduledAt: z.coerce.date(),
+    pricingModel: z.nativeEnum(PricingModel).default('FIXED'),
+    hours: z.number().int().min(1).max(12).optional(),
+    /** "Come now": skips working hours and gives the worker minutes, not hours, to answer. */
+    isEmergency: z.boolean().default(false),
   })
-  .refine(hasLocation, { message: 'errors.locationRequired', path: ['addressText'] });
+  .refine(hasLocation, { message: 'errors.locationRequired', path: ['addressText'] })
+  .refine((b) => b.pricingModel !== 'HOURLY' || b.hours !== undefined, { message: 'errors.required', path: ['hours'] });
+
+export const messageSchema = z.object({ body: z.string().trim().min(1, 'errors.required').max(2000) });
 
 export const bookingActionSchema = z.object({
   reason: z.string().trim().max(500).optional(),

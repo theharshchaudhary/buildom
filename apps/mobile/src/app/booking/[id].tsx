@@ -72,7 +72,10 @@ export default function BookingScreen() {
       <Stack.Screen options={{ title: t('booking.details') }} />
 
       <View style={{ gap: spacing.sm }}>
-        <Badge label={t(`booking.status.${b.status}`)} tone={statusTone[b.status]} />
+        <Row gap={spacing.sm}>
+          <Badge label={t(`booking.status.${b.status}`)} tone={statusTone[b.status]} />
+          {b.isEmergency ? <Badge label={t('pay.emergencyBadge')} tone="danger" icon="flash" /> : null}
+        </Row>
         <Text variant="h1">{b.job.title}</Text>
         <Text color={colors.textMuted}>{name(b.job.category)}</Text>
       </View>
@@ -119,11 +122,23 @@ export default function BookingScreen() {
         ) : null}
       </Card>
 
+      <Button
+        title={t('booking.chat')}
+        kind="outline"
+        icon="chatbubble-ellipses-outline"
+        onPress={() => router.push({ pathname: '/chat/[bookingId]', params: { bookingId: b.id, name: other.name } })}
+      />
+
       {/* Details */}
       <Card style={{ gap: spacing.md }}>
         <Detail icon="calendar-outline" label={t('booking.whenLabel')} value={b.scheduledAt ? fmt(b.scheduledAt) : '—'} />
         <Detail icon="location-outline" label={t('booking.whereLabel')} value={b.job.addressText ?? '—'} />
-        <Detail icon="cash-outline" label={t('booking.priceLabel')} value={b.agreedAmount ? npr(b.agreedAmount) : '—'} />
+        <Detail icon="cash-outline" label={t('booking.priceLabel')} value={[b.agreedAmount ? npr(b.agreedAmount) : '—', b.pricingModel === 'HOURLY' && b.hours ? t('pay.hoursCount', { count: b.hours }) : b.pricingModel === 'FIXED' ? null : t(`pay.${b.pricingModel}`)].filter(Boolean).join(', ')} />
+        {b.emergencyFee ? (
+          <Text variant="caption" color={colors.textMuted}>
+            {t('pay.emergencyFee', { amount: npr(b.emergencyFee) })}
+          </Text>
+        ) : null}
         <Text color={colors.textMuted}>{b.job.description}</Text>
       </Card>
 

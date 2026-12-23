@@ -2,6 +2,15 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MyQuote, Paged, ProviderCard, WorkerFeedJob } from './types';
 
+export interface PublicConfig {
+  emergencyFeePercent: number;
+  emergencyResponseMinutes: number;
+  providerResponseHours: number;
+  signupsOpen: boolean;
+}
+export const usePublicConfig = () =>
+  useQuery({ queryKey: ['config'], queryFn: () => api<PublicConfig>('GET', '/config', { auth: false }) });
+
 export const useCategories = () =>
   useQuery({ queryKey: ['categories'], queryFn: () => api<Category[]>('GET', '/categories', { auth: false }), staleTime: 10 * 60_000 });
 
@@ -23,6 +32,9 @@ export const useProviders = (params: ProviderQuery) =>
   });
 
 export interface ProviderProfile extends ProviderCard {
+  workDays: number[];
+  workStartHour: number;
+  workEndHour: number;
   bio: string | null;
   specializations: string[];
   portfolio: { id: string; title: string; description: string | null; mediaUrls: (string | null)[] }[];
@@ -59,6 +71,12 @@ export interface WorkerSelf {
   baseLat: number | null;
   baseLng: number | null;
   serviceRadiusKm: number;
+  halfDayRate: number | null;
+  fullDayRate: number | null;
+  acceptsEmergency: boolean;
+  workDays: number[];
+  workStartHour: number;
+  workEndHour: number;
   portfolio: { id: string; title: string; description: string | null; mediaUrls: (string | null)[] }[];
 }
 

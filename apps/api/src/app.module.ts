@@ -12,9 +12,10 @@ import { AuthGuard } from './common/auth.guard';
 import { CommonModule } from './common/common.module';
 import { BookingsService } from './marketplace/bookings.service';
 import { CancellationPolicy } from './marketplace/cancellation.policy';
+import { ChatController } from './marketplace/chat.controller';
 import { JobsService } from './marketplace/jobs.service';
 import { MarketplaceController } from './marketplace/marketplace.controller';
-import { SettingsController } from './settings/settings.controller';
+import { PublicConfigController, SettingsController } from './settings/settings.controller';
 import { ComplaintsController } from './support/complaints.controller';
 import { UsersController } from './users/users.controller';
 import { ProvidersController, WorkerSelfController } from './workers/workers.controller';
@@ -42,6 +43,8 @@ class HealthController {
     ComplaintsController,
     AdminController,
     SettingsController,
+    PublicConfigController,
+    ChatController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

@@ -21,6 +21,7 @@ interface Notification {
 
 const ICON: Record<string, IconName> = {
   Booking: 'calendar-outline',
+  Chat: 'chatbubble-ellipses-outline',
   Job: 'briefcase-outline',
   WorkerProfile: 'shield-checkmark-outline',
   Complaint: 'chatbox-ellipses-outline',
@@ -29,6 +30,7 @@ const ICON: Record<string, IconName> = {
 function target(n: Notification): Href | null {
   if (!n.entityId) return null;
   if (n.entityType === 'Booking') return { pathname: '/booking/[id]', params: { id: n.entityId } };
+  if (n.entityType === 'Chat') return { pathname: '/chat/[bookingId]', params: { bookingId: n.entityId } };
   if (n.entityType === 'Job') return { pathname: '/job/[id]', params: { id: n.entityId } };
   if (n.entityType === 'WorkerProfile') return '/verification';
   if (n.entityType === 'Complaint') return '/support';

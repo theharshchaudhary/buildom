@@ -5,6 +5,8 @@ import {
   availableActions,
   BOOKING_TRANSITIONS,
   canTransition,
+  isWithinWorkingHours,
+  priceBooking,
   type BookingAction,
   type BookingActor,
   type DirectBookingInput,
@@ -128,16 +130,33 @@ export class BookingsService {
         verificationLevel: { gte: MIN_SEARCHABLE_LEVEL },
         user: { status: 'ACTIVE' },
       },
-      select: { id: true, userId: true, isAvailable: true, skills: { select: { categoryId: true } } },
+      select: {
+        id: true, userId: true, isAvailable: true, skills: { select: { categoryId: true } },
+        hourlyRate: true, halfDayRate: true, fullDayRate: true, acceptsEmergency: true,
+        workDays: true, workStartHour: true, workEndHour: true,
+      },
     });
     if (!worker) throw notFound('Provider');
     if (!worker.isAvailable) throw conflict('PROVIDER_UNAVAILABLE', 'provider.unavailable');
     if (!worker.skills.some((s) => s.categoryId === input.categoryId)) throw badRequest('PROVIDER_LACKS_SKILL');
-    if (input.scheduledAt < new Date()) throw badRequest('SCHEDULE_IN_PAST');
-
-    const { scheduledAt, ...jobInput } = input;
+    const { emergencyFeePercent, emergencyResponseMinutes } = await this.settings.all();
+    const { scheduledAt: requestedAt, pricingModel, hours, isEmergency, ...jobInput } = input;
+    const scheduledAt = isEmergency ? new Date() : requestedAt;
+    if (isEmergency) {
+      if (!worker.acceptsEmergency) throw conflict('NO_EMERGENCY', 'errors.noEmergency');
+    } else {
+      if (scheduledAt < new Date()) throw badRequest('SCHEDULE_IN_PAST');
+      if (!isWithinWorkingHours(worker, scheduledAt)) throw badRequest('OUTSIDE_WORKING_HOURS', 'errors.outsideHours');
+    }
+    const price = priceBooking(worker, {
+      model: pricingModel,
+      hours,
+      fixedAmount: input.budgetMax ?? input.budgetMin,
+      emergencyPercent: isEmergency ? emergencyFeePercent : 0,
+    });
+    if (!price) throw badRequest('RATE_NOT_SET', 'errors.rateNotSet');
     const jobData = await this.jobs.resolveJobData(customerId, jobInput);
-    const respondBy = await this.respondBy();
+    const respondBy = isEmergency ? new Date(Date.now() + emergencyResponseMinutes * 60_000) : await this.respondBy();
     const booking = await this.prisma.$transaction(async (tx) => {
       const job = await tx.job.create({ data: { ...jobData, targetWorkerId: worker.id } });
       const b = await tx.booking.create({
@@ -146,7 +165,11 @@ export class BookingsService {
           customerId,
           workerId: worker.id,
           scheduledAt,
-          agreedAmount: input.budgetMax ?? input.budgetMin ?? null,
+          agreedAmount: price.total,
+          pricingModel,
+          hours: pricingModel === 'HOURLY' ? hours : null,
+          isEmergency,
+          emergencyFee: price.emergencyFee,
           respondBy,
         },
       });

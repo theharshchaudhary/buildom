@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, Submit } from '@/components/ActionForm';
-import { BookingPill, LevelPill, Sheet, bookingStatusLabel, btn, textarea } from '@/components/ui';
+import { BookingPill, LevelPill, Pill, Sheet, bookingStatusLabel, btn, textarea } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { dateTime, npr, phone } from '@/lib/format';
 import type { BookingDetail } from '@/lib/types';
@@ -30,8 +30,16 @@ const EVENT_LABEL: Record<string, string> = {
 };
 const ACTOR_LABEL: Record<string, string> = { CUSTOMER: 'customer', WORKER: 'worker', ADMIN: 'staff', SYSTEM: 'system' };
 
-export default async function BookingPage({ params }: { params: Promise<{ id: string }> }) {
+const PAY_LABEL = { FIXED: 'Whole job', HOURLY: 'By the hour', HALF_DAY: 'Half day', FULL_DAY: 'Full day' };
+
+interface Thread {
+  messages: { id: string; body: string; createdAt: string; sender: { fullName: string } }[];
+}
+
+export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ messages?: string }> }) {
   const { id } = await params;
+  // Reading private messages is logged, so staff open them on purpose.
+  const thread = (await searchParams).messages ? await api<Thread>('GET', `/bookings/${id}/messages`) : null;
   let b: BookingDetail;
   try {
     b = await api<BookingDetail>('GET', `/admin/bookings/${id}`);
@@ -51,6 +59,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
       <header className="mb-6 flex flex-wrap items-center gap-3">
         <h1 className="text-[26px] font-semibold">{b.job.title}</h1>
         <BookingPill status={b.status} />
+        {b.isEmergency ? <Pill tone="bad">Emergency</Pill> : null}
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
@@ -68,7 +77,12 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
                 <dt className="text-ink-muted">Scheduled</dt>
                 <dd>{dateTime(b.scheduledAt)}</dd>
                 <dt className="text-ink-muted">Agreed price</dt>
-                <dd className="tabular-nums">{npr(b.agreedAmount)}</dd>
+                <dd className="tabular-nums">
+                  {npr(b.agreedAmount)}
+                  {b.emergencyFee ? ` (includes ${npr(b.emergencyFee)} emergency charge)` : ''}
+                </dd>
+                <dt className="text-ink-muted">Paid</dt>
+                <dd>{b.pricingModel === 'HOURLY' ? `By the hour, ${b.hours} hours` : PAY_LABEL[b.pricingModel]}</dd>
                 <dt className="text-ink-muted">Review</dt>
                 <dd>{b.review ? `${b.review.overall.toFixed(1)} out of 5` : 'None'}</dd>
               </dl>
@@ -97,6 +111,27 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
         </div>
 
         <div className="space-y-6">
+          <Sheet title="Messages">
+            {!thread ? (
+              <div className="space-y-3 px-5 py-4 text-[15px]">
+                <p className="text-ink-muted">Private between the customer and worker. Opening them is recorded in the audit log.</p>
+                <Link href={`/admin/bookings/${b.id}?messages=1`} prefetch={false} className={btn.secondary}>
+                  Read messages
+                </Link>
+              </div>
+            ) : thread.messages.length === 0 ? (
+              <p className="px-5 py-4 text-[15px] text-ink-muted">They have not written to each other.</p>
+            ) : (
+              <ol className="max-h-96 divide-y divide-rule overflow-y-auto">
+                {thread.messages.map((m) => (
+                  <li key={m.id} className="px-5 py-2.5 text-[15px]">
+                    <span className="font-semibold">{m.sender.fullName}</span> <span className="text-[13px] text-ink-muted">{dateTime(m.createdAt)}</span>
+                    <p className="whitespace-pre-line">{m.body}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Sheet>
           {actions.length ? (
             <Sheet title={b.status === 'DISPUTED' ? 'Settle the dispute' : 'Staff actions'}>
               <ActionForm action={bookingAction} className="space-y-3 p-5">

@@ -1,8 +1,9 @@
 import { workerProfileSchema } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Switch, View } from 'react-native';
+import { goBack } from '../lib/goBack';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useCategories, useWorkerSelf } from '../lib/queries';
@@ -12,6 +13,7 @@ import { Chip } from '../ui/Chip';
 import { Button, Card, ErrorBanner, Row, Screen, Text, TextField, colors, spacing, type IconName } from '../ui';
 
 const RADII = [5, 10, 15, 25];
+const DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 /** Worker fills in what they do, where and for how much (req. 5.1 / 5.3). */
 export default function WorkProfile() {
@@ -30,6 +32,12 @@ export default function WorkProfile() {
   const [radiusKm, setRadiusKm] = useState(10);
   const [available, setAvailable] = useState(true);
   const [bio, setBio] = useState('');
+  const [halfDay, setHalfDay] = useState('');
+  const [fullDay, setFullDay] = useState('');
+  const [emergency, setEmergency] = useState(false);
+  const [workDays, setWorkDays] = useState<number[]>(DAYS);
+  const [startHour, setStartHour] = useState('7');
+  const [endHour, setEndHour] = useState('20');
   const [loaded, setLoaded] = useState(false);
   const { fieldErrors, formError, submitting, submit } = useApiForm();
 
@@ -46,6 +54,12 @@ export default function WorkProfile() {
     setRadiusKm(p.serviceRadiusKm ?? 10);
     setAvailable(p.isAvailable);
     setBio(p.bio ?? '');
+    setHalfDay(p.halfDayRate ? String(p.halfDayRate) : '');
+    setFullDay(p.fullDayRate ? String(p.fullDayRate) : '');
+    setEmergency(p.acceptsEmergency);
+    setWorkDays(p.workDays);
+    setStartHour(String(p.workStartHour));
+    setEndHour(String(p.workEndHour));
     setLoaded(true);
   }, [self.data, loaded]);
 
@@ -67,12 +81,18 @@ export default function WorkProfile() {
         serviceRadiusKm: radiusKm,
         isAvailable: available,
         bio: bio.trim() || undefined,
+        halfDayRate: halfDay ? Number(halfDay) : null,
+        fullDayRate: fullDay ? Number(fullDay) : null,
+        acceptsEmergency: emergency,
+        workDays,
+        workStartHour: Number(startHour || 0),
+        workEndHour: Number(endHour || 24),
       },
       async (data) => {
         await api('PUT', '/worker/profile', { body: data });
         await qc.invalidateQueries({ queryKey: ['worker-self'] });
         await qc.invalidateQueries({ queryKey: ['worker-feed'] });
-        router.back();
+        goBack();
       },
     );
 
@@ -132,6 +152,50 @@ export default function WorkProfile() {
           ))}
         </Row>
       </View>
+
+      <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}>
+          <TextField label={t('worker.halfDayRate')} prefix="Rs." value={halfDay} onChangeText={(v) => setHalfDay(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={7} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <TextField label={t('worker.fullDayRate')} prefix="Rs." value={fullDay} onChangeText={(v) => setFullDay(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={7} />
+        </View>
+      </Row>
+
+      <View style={{ gap: spacing.sm }}>
+        <Text variant="label">{t('worker.workDays')}</Text>
+        <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
+          {DAYS.map((d) => (
+            <Chip key={d} label={t(`worker.days.d${d}`)} selected={workDays.includes(d)} onPress={() => setWorkDays((w) => (w.includes(d) ? w.filter((x) => x !== d) : [...w, d].sort()))} />
+          ))}
+        </Row>
+        {fieldErrors.workDays ? (
+          <Text variant="caption" color={colors.dangerText}>
+            {t(fieldErrors.workDays)}
+          </Text>
+        ) : null}
+        <Text variant="label">{t('worker.workHours')}</Text>
+        <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
+          <View style={{ flex: 1 }}>
+            <TextField label={t('worker.from')} value={startHour} onChangeText={(v) => setStartHour(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <TextField label={t('worker.until')} value={endHour} onChangeText={(v) => setEndHour(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={2} error={fieldErrors.workEndHour ? 'errors.workHours' : undefined} />
+          </View>
+        </Row>
+      </View>
+
+      <Card>
+        <Row gap={spacing.md}>
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">{t('worker.emergency')}</Text>
+            <Text variant="caption" color={colors.textMuted}>
+              {t('worker.emergencyHint')}
+            </Text>
+          </View>
+          <Switch value={emergency} onValueChange={setEmergency} trackColor={{ true: colors.primary, false: colors.borderStrong }} thumbColor="#fff" />
+        </Row>
+      </Card>
 
       <Card>
         <Row gap={spacing.md}>

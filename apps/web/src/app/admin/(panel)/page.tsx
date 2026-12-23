@@ -45,7 +45,7 @@ export default async function TodayPage() {
       count: b.REQUESTED ?? 0,
       what: 'booking requests waiting on providers',
       none: 'No booking requests waiting on providers',
-      why: 'These expire automatically if the provider does not answer in 24 hours.',
+      why: 'These expire automatically if the provider does not answer in time.',
       watchOnly: true,
     },
   ];

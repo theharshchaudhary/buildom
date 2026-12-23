@@ -1,11 +1,11 @@
-import { directBookingSchema } from '@buildom/shared';
+import { directBookingSchema, isWithinWorkingHours, priceBooking, type PricingModel } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
-import { useProvider } from '../../lib/queries';
+import { useProvider, usePublicConfig } from '../../lib/queries';
 import type { Booking } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
 import { useLocation } from '../../lib/useLocation';
@@ -21,11 +21,12 @@ const SLOTS = [
   { key: 'EVENING', hour: 17, labelKey: 'job.evening', time: '5:00' },
 ] as const;
 const DAYS_AHEAD = 7;
+const HOURS = [1, 2, 3, 4, 5, 6, 8];
 
 /** Customer books a specific worker. Creates a request the worker must accept (req. 3.6 / 3.8). */
 export default function RequestBooking() {
   const { workerId } = useLocalSearchParams<{ workerId: string }>();
-  const { t, name, locale } = useI18n();
+  const { t, name, npr, locale } = useI18n();
   const qc = useQueryClient();
   const provider = useProvider(workerId);
   const location = useLocation();
@@ -39,6 +40,10 @@ export default function RequestBooking() {
   const [budget, setBudget] = useState('');
   const { fieldErrors, formError, submitting, submit } = useApiForm();
   const [whenMissing, setWhenMissing] = useState(false);
+  const [model, setModel] = useState<PricingModel>('FIXED');
+  const [hours, setHours] = useState(2);
+  const [emergency, setEmergency] = useState(false);
+  const rules = usePublicConfig().data;
 
   const days = useMemo(() => {
     const start = new Date();
@@ -61,12 +66,23 @@ export default function RequestBooking() {
   };
 
   const p = provider.data;
+  /** Too soon, or outside the worker's days and hours. */
+  const slotClosed = (i: number, hour: number) => {
+    const d = new Date(days[i]);
+    d.setHours(hour, 0, 0, 0);
+    return slotInPast(i, hour) || (!!p && !isWithinWorkingHours(p, d));
+  };
   if (!p) return <ActivityIndicator style={{ marginTop: spacing.huge }} color={colors.primary} />;
   const chosenCategory = categoryId ?? (p.categories.length === 1 ? p.categories[0].id : undefined);
 
+  const fixedAmount = budget ? Number(budget) : undefined;
+  const models = (['FIXED', 'HOURLY', 'HALF_DAY', 'FULL_DAY'] as const).filter((m) => priceBooking(p, { model: m, hours: 1 }) !== null);
+  const price = priceBooking(p, { model, hours, fixedAmount, emergencyPercent: emergency ? (rules?.emergencyFeePercent ?? 0) : 0 });
+  const readyWhen = emergency || !!scheduledAt;
+
   const onSubmit = () => {
     // Validate every field in one go; a missing day/time is reported next to the time picker.
-    setWhenMissing(!scheduledAt);
+    setWhenMissing(!readyWhen);
     const coords = loc.coords ? { lat: loc.coords.lat, lng: loc.coords.lng } : {};
     return submit(
       directBookingSchema,
@@ -81,10 +97,13 @@ export default function RequestBooking() {
         scheduledAt: scheduledAt ?? new Date(Date.now() + 86400_000),
         preferredDate: scheduledAt,
         preferredTimeSlot: slot,
-        budgetMax: budget ? Number(budget.replace(/\D/g, '')) : undefined,
+        budgetMax: model === 'FIXED' ? fixedAmount : undefined,
+        pricingModel: model,
+        hours: model === 'HOURLY' ? hours : undefined,
+        isEmergency: emergency,
       },
       async (data) => {
-        if (!scheduledAt) return;
+        if (!readyWhen) return;
         const booking = await api<Booking>('POST', '/bookings/direct', { body: data });
         await qc.invalidateQueries({ queryKey: ['bookings'] });
         router.replace({ pathname: '/booking/[id]', params: { id: booking.id } });
@@ -103,7 +122,9 @@ export default function RequestBooking() {
           <VerificationBadge level={p.verificationLevel} />
         </View>
       </Row>
-      <Text color={colors.textMuted}>{t('booking.requestIntro', { name: p.fullName.split(' ')[0] })}</Text>
+      {!emergency && rules ? (
+        <Text color={colors.textMuted}>{t('booking.requestIntro', { name: p.fullName.split(' ')[0], hours: rules.providerResponseHours })}</Text>
+      ) : null}
 
       <ErrorBanner message={formError} />
 
@@ -137,17 +158,28 @@ export default function RequestBooking() {
         maxLength={3000}
       />
 
-      <Section label={t('booking.when')} error={whenMissing && !scheduledAt ? 'booking.pickTime' : undefined}>
+      <Section label={t('booking.when')} error={whenMissing && !readyWhen ? 'booking.pickTime' : undefined}>
+        {p.acceptsEmergency ? (
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Chip icon="flash-outline" label={t('pay.emergency')} selected={emergency} onPress={() => setEmergency((v) => !v)} />
+          </Row>
+        ) : null}
+        {emergency ? (
+          <Text variant="caption" color={colors.textMuted}>
+            {t('pay.emergencyHint', { minutes: rules?.emergencyResponseMinutes ?? 30 })}
+          </Text>
+        ) : (
+          <>
         <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
           {days.map((d, i) => (
             <Chip
               key={i}
               label={dayLabel(d, i)}
               selected={dayIndex === i}
-              disabled={SLOTS.every((s) => slotInPast(i, s.hour))}
+              disabled={SLOTS.every((s) => slotClosed(i, s.hour))}
               onPress={() => {
                 setDayIndex(i);
-                if (slot && slotInPast(i, SLOTS.find((s) => s.key === slot)!.hour)) setSlot(undefined);
+                if (slot && slotClosed(i, SLOTS.find((s) => s.key === slot)!.hour)) setSlot(undefined);
               }}
             />
           ))}
@@ -160,18 +192,38 @@ export default function RequestBooking() {
               label={t(s.labelKey)}
               sublabel={s.time}
               selected={slot === s.key}
-              disabled={dayIndex === undefined || slotInPast(dayIndex, s.hour)}
+              disabled={dayIndex === undefined || slotClosed(dayIndex, s.hour)}
               onPress={() => setSlot(s.key)}
             />
           ))}
         </Row>
+          </>
+        )}
       </Section>
 
       <Section label={t('job.location')} error={fieldErrors.addressText}>
         <LocationPicker value={loc} onChange={setLoc} location={location} />
       </Section>
 
-      <TextField
+      {models.length > 1 ? (
+        <Section label={t('pay.label')}>
+          <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
+            {models.map((m) => (
+              <Chip key={m} label={t(`pay.${m}`)} selected={model === m} onPress={() => setModel(m)} />
+            ))}
+          </Row>
+        </Section>
+      ) : null}
+      {model === 'HOURLY' ? (
+        <Section label={t('pay.hours')}>
+          <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
+            {HOURS.map((h) => (
+              <Chip key={h} label={String(h)} selected={hours === h} onPress={() => setHours(h)} />
+            ))}
+          </Row>
+        </Section>
+      ) : null}
+      {model === 'FIXED' ? <TextField
         label={t('booking.yourBudget')}
         prefix="Rs."
         value={budget}
@@ -179,7 +231,23 @@ export default function RequestBooking() {
         keyboardType="number-pad"
         maxLength={8}
         error={fieldErrors.budgetMax}
-      />
+      /> : null}
+
+      {price?.total ? (
+        <View style={{ gap: 2 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text variant="bodyStrong">{t('pay.estimate')}</Text>
+            <Text variant="h2" color={colors.primary}>
+              {npr(price.total)}
+            </Text>
+          </Row>
+          {price.emergencyFee ? (
+            <Text variant="caption" color={colors.textMuted}>
+              {t('pay.emergencyFee', { amount: npr(price.emergencyFee) })}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       <Button title={t('booking.sendRequest')} kind="accent" icon="paper-plane-outline" loading={submitting} onPress={onSubmit} />
     </Screen>

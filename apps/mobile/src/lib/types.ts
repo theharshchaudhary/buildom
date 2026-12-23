@@ -1,4 +1,4 @@
-import type { BookingAction, BookingStatus, Locale, Role } from '@buildom/shared';
+import type { BookingAction, BookingStatus, Locale, PricingModel, Role } from '@buildom/shared';
 
 /** Response shapes from the API (apps/api). Keep in step with the controllers. */
 
@@ -39,6 +39,9 @@ export interface ProviderCard {
   categories: Pick<Category, 'id' | 'slug' | 'nameEn' | 'nameNe'>[];
   experienceYears: number;
   hourlyRate: number | null;
+  halfDayRate: number | null;
+  fullDayRate: number | null;
+  acceptsEmergency: boolean;
   city: string | null;
   serviceRadiusKm: number;
   isAvailable: boolean;
@@ -61,6 +64,10 @@ export interface Booking {
   status: BookingStatus;
   scheduledAt: string | null;
   agreedAmount: number | null;
+  pricingModel: PricingModel;
+  hours: number | null;
+  isEmergency: boolean;
+  emergencyFee: number;
   respondBy: string;
   createdAt: string;
   job: {

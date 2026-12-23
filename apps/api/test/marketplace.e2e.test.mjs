@@ -10,6 +10,13 @@ const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'admin12345';
 
 const randomPhone = (prefix) => prefix + String(Math.floor(Math.random() * 1e7)).padStart(7, '0');
 
+/** Noon in Nepal, some days ahead: always inside default working hours. */
+const noonIn = (days) => {
+  const d = new Date(Date.now() + days * 86400_000);
+  d.setUTCHours(6, 15, 0, 0);
+  return d.toISOString();
+};
+
 async function call(method, path, { token, body, form } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -217,7 +224,7 @@ test('Phase 1 marketplace flow', async (t) => {
         title: 'Install new basin',
         description: 'Bathroom basin replacement, basin already bought.',
         addressText: 'Lazimpat, Kathmandu',
-        scheduledAt: new Date(Date.now() + 2 * 86400_000).toISOString(),
+        scheduledAt: noonIn(2),
       },
     });
     assert.equal(b.status, 201, JSON.stringify(b.data));
@@ -242,7 +249,7 @@ test('Phase 1 marketplace flow', async (t) => {
         token: customer.token,
         body: {
           targetWorkerId: workerProfileId, categoryId: plumbing.id, title: 'Unblock drain pipe', description: 'Kitchen drain is blocked and smells.',
-          addressText: 'Lazimpat, Kathmandu', scheduledAt: new Date(Date.now() + 2 * 86400_000).toISOString(),
+          addressText: 'Lazimpat, Kathmandu', scheduledAt: noonIn(2),
         },
       });
       const hours = (new Date(b.data.respondBy) - Date.now()) / 3600_000;
@@ -255,6 +262,70 @@ test('Phase 1 marketplace flow', async (t) => {
     } finally {
       await call('PATCH', '/admin/settings', { token: admin, body: before });
     }
+  });
+
+  await t.test('hourly, day and emergency bookings are priced by the API', async () => {
+    const profile = (extra) => call('PUT', '/worker/profile', {
+      token: worker.token,
+      body: { experienceYears: 8, categoryIds: [plumbing.id], hourlyRate: 600, city: 'Lalitpur', serviceRadiusKm: 10, ...extra },
+    });
+    const book = (extra) => call('POST', '/bookings/direct', {
+      token: customer.token,
+      body: { targetWorkerId: workerProfileId, categoryId: plumbing.id, title: 'Fit new water tank', description: 'Rooftop tank needs new pipes and a float valve.', addressText: 'Lazimpat, Kathmandu', scheduledAt: noonIn(2), ...extra },
+    });
+    assert.equal((await profile({ workStartHour: 18, workEndHour: 9 })).status, 400, 'end before start');
+    assert.equal((await profile({ halfDayRate: 2200, workStartHour: 9, workEndHour: 17 })).status, 200);
+
+    const hourly = await book({ pricingModel: 'HOURLY', hours: 3, budgetMax: 1 });
+    assert.equal(hourly.data.agreedAmount, 1800, 'rate x hours, the customer cannot name a price');
+    assert.equal((await book({ pricingModel: 'HOURLY' })).status, 400, 'hours required');
+    assert.equal((await book({ pricingModel: 'HALF_DAY' })).data.agreedAmount, 2200);
+    assert.equal((await book({ pricingModel: 'FULL_DAY' })).data.error.code, 'RATE_NOT_SET');
+
+    const evening = new Date(noonIn(2)); evening.setUTCHours(13);
+    assert.equal((await book({ scheduledAt: evening.toISOString() })).data.error.code, 'OUTSIDE_WORKING_HOURS');
+
+    assert.equal((await book({ isEmergency: true })).data.error.code, 'NO_EMERGENCY');
+    assert.equal((await profile({ acceptsEmergency: true })).status, 200);
+    const admin = (await call('POST', '/auth/login', { body: { phone: ADMIN_PHONE, password: ADMIN_PASSWORD } })).data.accessToken;
+    await call('PATCH', '/admin/settings', { token: admin, body: { emergencyFeePercent: 25 } });
+    try {
+      const e = await book({ isEmergency: true, pricingModel: 'HOURLY', hours: 2 });
+      assert.equal(e.data.agreedAmount, 1500, JSON.stringify(e.data));
+      assert.equal(e.data.emergencyFee, 300);
+      const mins = (new Date(e.data.respondBy) - Date.now()) / 60_000;
+      assert.ok(mins > 28 && mins <= 30.1, `emergency answer time, got ${mins}`);
+    } finally {
+      await call('PATCH', '/admin/settings', { token: admin, body: { emergencyFeePercent: 0 } });
+    }
+  });
+
+  await t.test('chat: only the two parties write, staff can read, closed bookings are read-only', async () => {
+    const b = await call('POST', '/bookings/direct', {
+      token: customer.token,
+      body: { targetWorkerId: workerProfileId, categoryId: plumbing.id, title: 'Check water pump', description: 'Pump runs but no water comes up.', addressText: 'Lazimpat, Kathmandu', scheduledAt: noonIn(3) },
+    });
+    const path = `/bookings/${b.data.id}/messages`;
+    assert.equal((await call('POST', path, { token: customer.token, body: { body: '  ' } })).status, 400);
+    assert.equal((await call('POST', path, { token: customer.token, body: { body: 'के तपाईं बिहान आउन सक्नुहुन्छ?' } })).status, 201);
+    await call('POST', path, { token: customer.token, body: { body: 'The gate is blue.' } });
+    const notes = (await call('GET', '/me/notifications', { token: worker.token })).data.filter((n) => n.event === 'message.new' && n.entityId === b.data.id);
+    assert.equal(notes.length, 1, 'a burst sends one notification');
+
+    const seen = await call('GET', path, { token: worker.token });
+    assert.equal(seen.data.messages.length, 2);
+    assert.equal(seen.data.messages[0].body, 'के तपाईं बिहान आउन सक्नुहुन्छ?');
+    assert.ok((await call('GET', path, { token: customer.token })).data.messages.every((m) => m.readAt), 'read receipts');
+
+    const stranger = await signup('CUSTOMER', 'Rita Basnet');
+    assert.equal((await call('GET', path, { token: stranger.token })).status, 404);
+    assert.equal((await call('POST', path, { token: stranger.token, body: { body: 'hi' } })).status, 404);
+    const admin = (await call('POST', '/auth/login', { body: { phone: ADMIN_PHONE, password: ADMIN_PASSWORD } })).data.accessToken;
+    assert.equal((await call('GET', path, { token: admin })).data.canSend, false);
+    assert.equal((await call('POST', path, { token: admin, body: { body: 'hi' } })).status, 404);
+
+    await call('POST', `/bookings/${b.data.id}/actions/REJECT`, { token: worker.token, body: {} });
+    assert.equal((await call('POST', path, { token: customer.token, body: { body: 'Why?' } })).status, 409);
   });
 
   await t.test('passwords: change, lock-out, and staff cannot reset by code', async () => {

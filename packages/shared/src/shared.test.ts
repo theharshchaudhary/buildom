@@ -7,6 +7,9 @@ import {
   signupCompleteSchema,
   createJobSchema,
   formatNpr,
+  isWithinWorkingHours,
+  nepalDayAndHour,
+  priceBooking,
   translate,
 } from './index';
 
@@ -63,4 +66,23 @@ test('NPR formatting uses Nepali grouping and digits', () => {
   assert.equal(formatNpr(150000, 'en'), 'Rs. 1,50,000');
   assert.equal(formatNpr(1500, 'ne'), 'रु. १,५००');
   assert.equal(translate('ne', 'missing.key'), 'missing.key');
+});
+
+test('booking prices by model, with emergency surcharge', () => {
+  const rates = { hourlyRate: 700, halfDayRate: 2500, fullDayRate: null };
+  assert.deepEqual(priceBooking(rates, { model: 'HOURLY', hours: 3 }), { base: 2100, emergencyFee: 0, total: 2100 });
+  assert.deepEqual(priceBooking(rates, { model: 'HALF_DAY', emergencyPercent: 25 }), { base: 2500, emergencyFee: 625, total: 3125 });
+  assert.equal(priceBooking(rates, { model: 'FULL_DAY' }), null, 'no full-day rate set');
+  assert.equal(priceBooking(rates, { model: 'HOURLY' }), null, 'hours missing');
+  assert.equal(priceBooking(rates, { model: 'FIXED' })?.total, null, 'fixed job may have no price yet');
+});
+
+test('working hours are checked in Nepal time', () => {
+  // Saturday 20:00 UTC is Sunday 01:45 in Nepal.
+  const at = new Date('2026-12-26T20:00:00Z');
+  assert.deepEqual(nepalDayAndHour(at), { day: 0, hour: 1.75 });
+  const w = { workDays: [0], workStartHour: 7, workEndHour: 19 };
+  assert.equal(isWithinWorkingHours(w, at), false);
+  assert.equal(isWithinWorkingHours(w, new Date('2026-12-27T06:15:00Z')), true, 'Sunday noon');
+  assert.equal(isWithinWorkingHours(w, new Date('2026-12-28T06:15:00Z')), false, 'Monday is off');
 });
