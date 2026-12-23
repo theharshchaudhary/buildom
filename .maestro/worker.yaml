@@ -29,6 +29,9 @@ appId: com.buildom.app
 - extendedWaitUntil: { visible: 'Your skills', timeout: 30000 }
 - takeScreenshot: w05-work-profile
 - back
+- scrollUntilVisible:
+    element: 'Change password'
+    centerElement: true
 - tapOn: 'Change password'
 - extendedWaitUntil: { visible: 'Current password', timeout: 30000 }
 - takeScreenshot: w06-change-password
