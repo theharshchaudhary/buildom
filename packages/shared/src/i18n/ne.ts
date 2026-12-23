@@ -48,6 +48,8 @@ export const ne: Messages = {
     phone: 'मोबाइल नम्बर',
     phonePlaceholder: '98XXXXXXXX',
     password: 'पासवर्ड',
+    showPassword: 'पासवर्ड देखाउनुहोस्',
+    hidePassword: 'पासवर्ड लुकाउनुहोस्',
     passwordPlaceholder: 'कम्तीमा ८ अक्षर',
     login: 'लगइन',
     forgotPassword: 'पासवर्ड बिर्सनुभयो?',

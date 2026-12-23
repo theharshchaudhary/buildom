@@ -35,6 +35,7 @@ export default function Login() {
       </View>
       <ErrorBanner message={formError} />
       <TextField
+        testID="login-phone"
         label={t('auth.phone')}
         prefix="+977"
         placeholder={t('auth.phonePlaceholder')}
@@ -46,6 +47,7 @@ export default function Login() {
         error={fieldErrors.phone}
       />
       <TextField
+        testID="login-password"
         label={t('auth.password')}
         value={password}
         onChangeText={setPassword}

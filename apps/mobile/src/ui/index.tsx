@@ -207,7 +207,7 @@ export function TextField({
           accessibilityLabel={label}
         />
         {secure ? (
-          <Pressable onPress={() => setHidden((h) => !h)} hitSlop={10} accessibilityRole="button">
+          <Pressable onPress={() => setHidden((h) => !h)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t(hidden ? 'auth.showPassword' : 'auth.hidePassword')}>
             <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={colors.textMuted} />
           </Pressable>
         ) : null}

@@ -47,6 +47,8 @@ export const en = {
     phonePlaceholder: '98XXXXXXXX',
     password: 'Password',
     passwordPlaceholder: 'At least 8 characters',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
     login: 'Log in',
     forgotPassword: 'Forgot password?',
     noAccount: "Don't have an account?",

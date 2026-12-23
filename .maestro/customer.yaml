@@ -1,0 +1,47 @@
+# Walks the installed app as a demo customer. Looks only; it changes nothing on the server.
+appId: com.buildom.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: 'EN', timeout: 90000 }
+- tapOn: 'EN'
+- takeScreenshot: c01-welcome
+- tapOn: 'I already have an account'
+- tapOn: { id: 'login-phone' }
+- inputText: '9841000001'
+- hideKeyboard
+- tapOn: { id: 'login-password' }
+- inputText: 'buildom123'
+- hideKeyboard
+- takeScreenshot: c02-login
+- tapOn: { text: 'Log in', below: 'Forgot password.*' }
+- extendedWaitUntil: { visible: 'Namaste, .*', timeout: 60000 }
+- extendedWaitUntil: { visible: 'Plumbing', timeout: 30000 }
+- takeScreenshot: c03-home
+- tapOn: 'Plumbing'
+- extendedWaitUntil: { visible: 'Ram Bahadur Thapa', timeout: 30000 }
+- takeScreenshot: c04-search
+- tapOn: { text: 'Ram Bahadur Thapa', index: 0 }
+- extendedWaitUntil: { visible: 'Request booking', timeout: 30000 }
+- takeScreenshot: c05-provider
+- tapOn: 'Request booking'
+- extendedWaitUntil: { visible: 'What needs doing.*', timeout: 30000 }
+- takeScreenshot: c06-book
+- back
+- back
+- back
+- tapOn: 'My jobs'
+- waitForAnimationToEnd
+- takeScreenshot: c07-jobs
+- tapOn: 'Bookings'
+- waitForAnimationToEnd
+- takeScreenshot: c08-bookings
+- tapOn: 'Profile'
+- tapOn: 'नेपाली'
+- waitForAnimationToEnd
+- takeScreenshot: c09-account-nepali
+# The session must survive closing the app.
+- stopApp
+- launchApp
+- extendedWaitUntil: { visible: '.*Sita.*', timeout: 60000 }
+- takeScreenshot: c10-reopened

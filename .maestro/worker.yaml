@@ -1,0 +1,34 @@
+# Walks the installed app as a demo worker. Looks only; it changes nothing on the server.
+appId: com.buildom.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: 'EN', timeout: 90000 }
+- tapOn: 'EN'
+- tapOn: 'I already have an account'
+- tapOn: { id: 'login-phone' }
+- inputText: '9811000001'
+- hideKeyboard
+- tapOn: { id: 'login-password' }
+- inputText: 'buildom123'
+- hideKeyboard
+- tapOn: { text: 'Log in', below: 'Forgot password.*' }
+- extendedWaitUntil: { visible: 'Namaste, .*', timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: w01-jobs
+- tapOn: 'Bookings'
+- waitForAnimationToEnd
+- takeScreenshot: w02-bookings
+- tapOn: 'Earnings'
+- extendedWaitUntil: { visible: 'Total earned', timeout: 30000 }
+- takeScreenshot: w03-earnings
+- tapOn: 'Profile'
+- extendedWaitUntil: { visible: 'Work profile', timeout: 30000 }
+- takeScreenshot: w04-account
+- tapOn: 'Work profile'
+- extendedWaitUntil: { visible: 'Your skills', timeout: 30000 }
+- takeScreenshot: w05-work-profile
+- back
+- tapOn: 'Change password'
+- extendedWaitUntil: { visible: 'Current password', timeout: 30000 }
+- takeScreenshot: w06-change-password
