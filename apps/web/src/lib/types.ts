@@ -1,4 +1,4 @@
-import type { BookingAction, BookingStatus, ComplaintStatus, ComplaintType } from '@buildom/shared';
+import type { BookingAction, BookingStatus, ComplaintStatus, ComplaintType, OrderStatus, ProductCategory, ShopStatus } from '@buildom/shared';
 
 /** Admin API response shapes (apps/api/src/admin/admin.controller.ts). */
 
@@ -13,6 +13,7 @@ export interface Stats {
   completedBookingValue: number;
   averageBookingValue: number;
   activeCategories: number;
+  pendingShops: number;
 }
 
 /** Nepal-time days, oldest first, and this week against the one before. */
@@ -55,7 +56,7 @@ export interface Paged<T> {
   items: T[];
 }
 
-export type Role = 'CUSTOMER' | 'WORKER' | 'ADMIN' | 'OPS';
+export type Role = 'CUSTOMER' | 'WORKER' | 'SUPPLIER' | 'ADMIN' | 'OPS';
 export type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'RESTRICTED';
 export type VerificationStatus = 'NOT_SUBMITTED' | 'PENDING' | 'NEEDS_INFO' | 'APPROVED' | 'REJECTED';
 
@@ -117,6 +118,7 @@ export interface UserDetail {
   status: AccountStatus;
   locale: string;
   createdAt: string;
+  shop: { id: string; name: string; status: ShopStatus } | null;
   addresses: { id: string; label: string; line1: string; area: string | null; city: string }[];
   workerProfile: {
     id: string;
@@ -194,6 +196,42 @@ export interface ComplaintRow {
   updatedAt: string;
   author: { id: string; fullName: string; role: Role };
   against: { id: string; fullName: string; role: Role } | null;
+}
+
+export interface ShopRow {
+  id: string;
+  name: string;
+  city: string | null;
+  panNo: string | null;
+  isOpen: boolean;
+  status: ShopStatus;
+  updatedAt: string;
+  user: { id: string; fullName: string; phone: string };
+  _count: { products: number; orders: number };
+}
+export interface ShopDetail extends Omit<ShopRow, '_count'> {
+  about: string | null;
+  addressText: string | null;
+  lat: number | null;
+  lng: number | null;
+  deliveryKm: number;
+  deliveryFee: number;
+  freeDeliveryFrom: number | null;
+  statusNote: string | null;
+  createdAt: string;
+  _count: { orders: number };
+  products: { id: string; name: string; description: string | null; category: ProductCategory; unit: string; price: number; inStock: boolean; hidden: boolean; imageUrl: string | null }[];
+}
+export interface OrderRow {
+  id: string;
+  status: OrderStatus;
+  statusReason: string | null;
+  total: number;
+  paidAt: string | null;
+  createdAt: string;
+  buyer: { id: string; fullName: string };
+  shop: { id: string; name: string };
+  items: { id: string; name: string; quantity: number }[];
 }
 
 export interface CategoryRow {

@@ -48,6 +48,7 @@ function Root() {
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="customer" options={{ headerShown: false }} />
         <Stack.Screen name="worker" options={{ headerShown: false }} />
+        <Stack.Screen name="supplier" options={{ headerShown: false }} />
       </Stack>
     </>
   );

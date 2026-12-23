@@ -40,6 +40,11 @@ const detail = {
       bookings: { select: { payments: { where: { status: 'CONFIRMED' }, select: { amount: true } } } },
     },
   },
+  orders: {
+    where: { status: { notIn: ['REJECTED', 'CANCELLED'] } },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, status: true, total: true, paidAt: true, createdAt: true, shop: { select: { name: true } } },
+  },
 } satisfies Prisma.ProjectInclude;
 
 /** A customer's building project: estimate, stages, spending and the jobs posted for it. */
@@ -52,7 +57,7 @@ export class ProjectsController {
   async list(@CurrentUser() u: AuthUser) {
     const rows = await this.prisma.project.findMany({ where: { customerId: u.id }, orderBy: { updatedAt: 'desc' }, include: detail });
     return rows.map((p) => {
-      const { stages, items: _i, expenses: _e, jobs, ...rest } = this.present(p);
+      const { stages, items: _i, expenses: _e, orders: _o, jobs, ...rest } = this.present(p);
       return { ...rest, stagesDone: stages.filter((s) => s.done).length, stageCount: stages.length, jobCount: jobs.length };
     });
   }
@@ -177,7 +182,7 @@ export class ProjectsController {
     return {
       total,
       items: rows.map((p) => {
-        const { stages, items: _i, expenses: _e, jobs, ...rest } = this.present(p);
+        const { stages, items: _i, expenses: _e, orders: _o, jobs, ...rest } = this.present(p);
         return { ...rest, customer: p.customer, stagesDone: stages.filter((s) => s.done).length, stageCount: stages.length, jobs: jobs.map((j) => ({ id: j.id, title: j.title })) };
       }),
     };
@@ -196,12 +201,14 @@ export class ProjectsController {
   private present(p: Prisma.ProjectGetPayload<{ include: typeof detail }>) {
     const jobs = p.jobs.map(({ bookings, ...j }) => ({ ...j, paid: bookings.flatMap((b) => b.payments).reduce((s, x) => s + x.amount, 0) }));
     const paidToWorkers = jobs.reduce((s, j) => s + j.paid, 0);
+    const paidForMaterials = p.orders.reduce((s, o) => s + (o.paidAt ? o.total : 0), 0);
     return {
       ...p,
       jobs,
+      paidForMaterials,
       estimate: p.items.reduce((s, i) => s + Math.round(i.quantity * i.rate), 0),
       paidToWorkers,
-      spent: paidToWorkers + p.expenses.reduce((s, e) => s + e.amount, 0),
+      spent: paidToWorkers + paidForMaterials + p.expenses.reduce((s, e) => s + e.amount, 0),
     };
   }
 }

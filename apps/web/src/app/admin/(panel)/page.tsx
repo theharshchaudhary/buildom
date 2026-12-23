@@ -6,7 +6,7 @@ import { BookingPill, PageHeader, bookingStatusLabel } from '@/components/ui';
 import { describeAction } from '@/lib/activity';
 import { api } from '@/lib/api';
 import { ago, npr } from '@/lib/format';
-import type { ActivityEntry, BookingRow, ComplaintRow, Paged, QueueItem, Stats, Trends } from '@/lib/types';
+import type { ActivityEntry, BookingRow, ComplaintRow, Paged, QueueItem, ShopRow, Stats, Trends } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
@@ -14,7 +14,7 @@ const STATUSES: BookingStatus[] = ['REQUESTED', 'CONFIRMED', 'IN_PROGRESS', 'COM
 const TASKS_SHOWN = 5;
 
 export default async function DashboardPage() {
-  const [stats, trends, activity, recent, verifications, disputes, complaints] = await Promise.all([
+  const [stats, trends, activity, recent, verifications, disputes, complaints, shops] = await Promise.all([
     api<Stats>('GET', '/admin/stats'),
     api<Trends>('GET', '/admin/trends'),
     api<ActivityEntry[]>('GET', '/admin/activity', { query: { pageSize: 25 } }),
@@ -22,15 +22,17 @@ export default async function DashboardPage() {
     api<Paged<QueueItem>>('GET', '/admin/verifications', { query: { status: 'PENDING', pageSize: TASKS_SHOWN } }),
     api<Paged<BookingRow>>('GET', '/admin/bookings', { query: { status: 'DISPUTED', pageSize: 100 } }),
     api<Paged<ComplaintRow>>('GET', '/admin/complaints', { query: { status: 'ACTIVE', pageSize: 100 } }),
+    api<Paged<ShopRow>>('GET', '/admin/shops', { query: { status: 'PENDING', pageSize: TASKS_SHOWN } }),
   ]);
   const b = stats.bookings;
   const totalBookings = STATUSES.reduce((sum, s) => sum + (b[s] ?? 0), 0);
-  const waiting = verifications.total + disputes.total + complaints.total;
+  const waiting = verifications.total + disputes.total + complaints.total + shops.total;
 
   const tasks = [
     ...verifications.items.map((w) => ({ id: w.id, href: `/admin/verifications/${w.user.id}`, title: w.user.fullName, detail: `Verify worker, ${w.skills.map((s) => s.category.nameEn).join(', ') || 'no skills listed'}`, since: w.updatedAt })),
     ...disputes.items.map((d) => ({ id: d.id, href: `/admin/bookings/${d.id}`, title: d.job.title, detail: `Settle dispute, ${d.customer.fullName}`, since: d.updatedAt })),
     ...complaints.items.map((c) => ({ id: c.id, href: `/admin/complaints?status=${c.status}&open=${c.id}#${c.id}`, title: c.subject, detail: `Complaint from ${c.author.fullName}`, since: c.createdAt })),
+    ...shops.items.map((s) => ({ id: s.id, href: `/admin/shops/${s.id}`, title: s.name, detail: `Check shop, ${s.user.fullName}`, since: s.updatedAt })),
   ].sort((x, y) => x.since.localeCompare(y.since));
 
   return (
@@ -108,7 +110,7 @@ export default async function DashboardPage() {
 
         <Card title="Needs action">
           {tasks.length === 0 ? (
-            <p className="px-5 pb-6 text-ink-muted">New verifications, disputes and complaints will appear here.</p>
+            <p className="px-5 pb-6 text-ink-muted">New verifications, shops, disputes and complaints will appear here.</p>
           ) : (
             <ol className="divide-y divide-rule border-t border-rule">
               {tasks.slice(0, TASKS_SHOWN).map((task) => (

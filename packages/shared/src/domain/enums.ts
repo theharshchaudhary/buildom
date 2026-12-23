@@ -6,6 +6,7 @@
 export const Role = {
   CUSTOMER: 'CUSTOMER',
   WORKER: 'WORKER',
+  SUPPLIER: 'SUPPLIER', // sells building materials
   ADMIN: 'ADMIN',
   OPS: 'OPS', // operations / verification staff
 } as const;
@@ -73,6 +74,31 @@ export const DEFAULT_STAGES: Record<ProjectType, string[]> = {
 };
 export const EXPENSE_KINDS = ['MATERIAL', 'LABOUR', 'OTHER'] as const;
 export type ExpenseKind = (typeof EXPENSE_KINDS)[number];
+
+export const PRODUCT_CATEGORIES = ['CEMENT', 'STEEL', 'BRICKS', 'SAND', 'TIMBER', 'ROOFING', 'TILES', 'PAINT', 'PLUMBING', 'ELECTRICAL', 'TOOLS', 'OTHER'] as const;
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
+/** DRAFT: details not filled in yet. Products show to buyers only while APPROVED. */
+export const SHOP_STATUSES = ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'] as const;
+export type ShopStatus = (typeof SHOP_STATUSES)[number];
+
+export const ORDER_STATUSES = ['PLACED', 'ACCEPTED', 'ON_THE_WAY', 'DELIVERED', 'REJECTED', 'CANCELLED'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+/** Who can move a material order where. A paid order can no longer be called off. */
+export const ORDER_ACTIONS = {
+  ACCEPT: { from: ['PLACED'], to: 'ACCEPTED', by: 'SUPPLIER' },
+  REJECT: { from: ['PLACED', 'ACCEPTED'], to: 'REJECTED', by: 'SUPPLIER' },
+  SEND: { from: ['ACCEPTED'], to: 'ON_THE_WAY', by: 'SUPPLIER' },
+  DELIVER: { from: ['ACCEPTED', 'ON_THE_WAY'], to: 'DELIVERED', by: 'SUPPLIER' },
+  CANCEL: { from: ['PLACED', 'ACCEPTED'], to: 'CANCELLED', by: 'BUYER' },
+} as const satisfies Record<string, { from: readonly OrderStatus[]; to: OrderStatus; by: 'SUPPLIER' | 'BUYER' }>;
+export type OrderAction = keyof typeof ORDER_ACTIONS;
+
+export const orderActionsFor = (o: { status: OrderStatus; paid: boolean }, by: 'SUPPLIER' | 'BUYER'): OrderAction[] =>
+  (Object.keys(ORDER_ACTIONS) as OrderAction[]).filter((a) => {
+    const rule = ORDER_ACTIONS[a];
+    return rule.by === by && (rule.from as readonly OrderStatus[]).includes(o.status) && !(o.paid && (a === 'REJECT' || a === 'CANCEL'));
+  });
 
 export const DocumentStatus = {
   PENDING: 'PENDING',

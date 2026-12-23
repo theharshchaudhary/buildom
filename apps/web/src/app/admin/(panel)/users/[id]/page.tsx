@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, Submit } from '@/components/ActionForm';
-import { AccountPill, BookingPill, LevelPill, Sheet, VerificationPill, btn, input } from '@/components/ui';
+import { AccountPill, BookingPill, LevelPill, Sheet, ShopPill, VerificationPill, btn, input } from '@/components/ui';
 import { describeAction } from '@/lib/activity';
 import { ApiError, api } from '@/lib/api';
 import { date, dateTime, npr, phone } from '@/lib/format';
@@ -11,7 +11,7 @@ import { givePassword, setAccountStatus } from '../actions';
 
 export const metadata: Metadata = { title: 'Person' };
 
-const ROLE_LABEL = { CUSTOMER: 'Customer', WORKER: 'Worker', ADMIN: 'Administrator', OPS: 'Operations staff' } as const;
+const ROLE_LABEL = { CUSTOMER: 'Customer', WORKER: 'Worker', SUPPLIER: 'Supplier', ADMIN: 'Administrator', OPS: 'Operations staff' } as const;
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -64,6 +64,17 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             </dl>
           </Sheet>
 
+          {u.shop ? (
+            <Sheet title="Shop">
+              <p className="flex items-center justify-between gap-3 px-5 py-4 text-[15px]">
+                <Link href={`/admin/shops/${u.shop.id}`} className="font-semibold text-navy-700 hover:underline">
+                  {u.shop.name}
+                </Link>
+                <ShopPill status={u.shop.status} />
+              </p>
+            </Sheet>
+          ) : null}
+
           {w ? (
             <Sheet
               title="Worker profile"
@@ -93,7 +104,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             </Sheet>
           ) : null}
 
-          {bookings ? (
+          {bookings && u.role !== 'SUPPLIER' ? (
             <Sheet title={`Bookings (${bookings.total})`}>
               {bookings.items.length === 0 ? (
                 <p className="px-5 py-5 text-ink-muted">No bookings yet.</p>

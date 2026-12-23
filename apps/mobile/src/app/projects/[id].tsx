@@ -15,6 +15,7 @@ import { Chip } from '../../ui/Chip';
 import { JobCard } from '../../ui/JobCard';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { MoneyInput } from '../../ui/MoneyInput';
+import { OrderBadge } from '../../ui/OrderCard';
 import { ProgressBar } from '../../ui/ProgressBar';
 import { Button, Card, ErrorBanner, Row, Screen, Text, TextField, colors, spacing } from '../../ui';
 
@@ -135,7 +136,10 @@ export default function ProjectScreen() {
       <Section title={t('project.spending')} open={open === 'expense'} onAdd={() => setOpen('expense')} addLabel={t('project.addExpense')}>
         {open === 'expense' ? <ExpenseForm save={save} close={close} /> : null}
         {p.paidToWorkers ? <Line title={t('project.paidWorkers')} note={t('project.paidWorkersHint')} amount={npr(p.paidToWorkers)} /> : null}
-        {p.expenses.length === 0 && !p.paidToWorkers && open !== 'expense' ? <Text color={colors.textMuted}>{t('project.noExpenses')}</Text> : null}
+        {(p.orders ?? []).filter((o) => o.paidAt).map((o) => (
+          <Line key={o.id} title={o.shop.name} note={`${t('project.kind.MATERIAL')} · ${day(o.createdAt)}`} amount={npr(o.total)} />
+        ))}
+        {p.expenses.length === 0 && !p.paidToWorkers && !p.paidForMaterials && open !== 'expense' ? <Text color={colors.textMuted}>{t('project.noExpenses')}</Text> : null}
         {p.expenses.map((e) => (
           <Line key={e.id} title={e.title} note={`${t(`project.kind.${e.kind}`)} · ${day(e.spentAt)}`} amount={npr(e.amount)} onRemove={() => remove(`/expenses/${e.id}`, e.title)} />
         ))}
@@ -146,6 +150,22 @@ export default function ProjectScreen() {
         <Button title={t('project.postJob')} kind="outline" icon="megaphone-outline" onPress={() => router.push({ pathname: '/post-job', params: { projectId: p.id, address: p.addressText ?? '' } })} />
         {p.jobs.map((j) => (
           <JobCard key={j.id} job={j} />
+        ))}
+      </View>
+
+      <View style={{ gap: spacing.md }}>
+        <Text variant="h2">{t('project.materials')}</Text>
+        <Button title={t('project.buyMaterials')} kind="outline" icon="cube-outline" onPress={() => router.push({ pathname: '/materials', params: { projectId: p.id } })} />
+        {(p.orders ?? []).map((o) => (
+          <Card key={o.id} onPress={() => router.push({ pathname: '/orders/[id]', params: { id: o.id } })}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <Text variant="bodyStrong">{o.shop.name}</Text>
+                <OrderBadge status={o.status} />
+              </View>
+              <Text variant="bodyStrong">{npr(o.total)}</Text>
+            </Row>
+          </Card>
         ))}
       </View>
 

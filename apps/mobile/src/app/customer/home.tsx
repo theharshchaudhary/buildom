@@ -135,6 +135,22 @@ export default function Home() {
             </Row>
           </View>
 
+          {/* Building materials */}
+          <Pressable onPress={() => router.push('/materials')} accessibilityRole="button" style={styles.materials}>
+            <View style={styles.catIcon}>
+              <Ionicons name="cube-outline" size={24} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="h3" color={colors.primary}>
+                {t('shop.materials')}
+              </Text>
+              <Text variant="caption" color={colors.textMuted}>
+                {t('shop.materialsHint')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+          </Pressable>
+
           {/* Top rated */}
           <View style={{ gap: spacing.md }}>
             <Row style={{ justifyContent: 'space-between' }}>
@@ -239,6 +255,7 @@ const styles = StyleSheet.create({
     ...shadows.card,
   },
   pro: { flex: 1, alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg, paddingHorizontal: spacing.xs, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  materials: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg },
   cat: { width: '25%', alignItems: 'center', gap: spacing.xs, paddingHorizontal: 2 },
   catIcon: {

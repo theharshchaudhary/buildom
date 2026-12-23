@@ -124,6 +124,7 @@ export class AuthService {
         role: input.role,
         locale: input.locale,
         ...(input.role === 'WORKER' ? { workerProfile: { create: {} } } : {}),
+        ...(input.role === 'SUPPLIER' ? { shop: { create: { name: input.fullName } } } : {}),
       },
     });
     await this.activity.log(user.id, 'auth.signup', 'User', user.id, { role: user.role });

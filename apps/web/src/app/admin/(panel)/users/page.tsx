@@ -7,7 +7,7 @@ import type { Paged, UserRow } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'People' };
 
-const ROLE_LABEL = { CUSTOMER: 'Customer', WORKER: 'Worker', ADMIN: 'Administrator', OPS: 'Operations staff' } as const;
+const ROLE_LABEL = { CUSTOMER: 'Customer', WORKER: 'Worker', SUPPLIER: 'Supplier', ADMIN: 'Administrator', OPS: 'Operations staff' } as const;
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; role?: string; status?: string; page?: string }> }) {
   const sp = await searchParams;
@@ -28,7 +28,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="People" description="Every customer, worker and staff account. Search by name or mobile number." />
+      <PageHeader title="People" description="Every customer, worker, supplier and staff account. Search by name or mobile number." />
 
       <form className="mb-4 flex flex-wrap items-end gap-3" role="search">
         <label className="min-w-64 flex-1">

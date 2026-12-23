@@ -18,7 +18,7 @@ const page = {
 };
 const usersQuery = z.object({
   ...page,
-  role: z.enum(['CUSTOMER', 'WORKER', 'ADMIN', 'OPS']).optional(),
+  role: z.enum(['CUSTOMER', 'WORKER', 'SUPPLIER', 'ADMIN', 'OPS']).optional(),
   status: z.enum(['ACTIVE', 'SUSPENDED', 'RESTRICTED']).optional(),
   q: z.string().trim().max(100).optional(),
 });
@@ -86,7 +86,7 @@ export class AdminController {
   @Get('stats')
   async stats() {
     const c = this.prisma;
-    const [customers, workers, verifiedWorkers, pendingVerification, bookingsByStatus, openComplaints, completedValue, activeCategories] =
+    const [customers, workers, verifiedWorkers, pendingVerification, bookingsByStatus, openComplaints, completedValue, activeCategories, pendingShops] =
       await Promise.all([
         c.user.count({ where: { role: 'CUSTOMER' } }),
         c.user.count({ where: { role: 'WORKER' } }),
@@ -96,6 +96,7 @@ export class AdminController {
         c.complaint.count({ where: { status: { in: ['OPEN', 'INVESTIGATING', 'ESCALATED'] } } }),
         c.booking.aggregate({ where: { status: 'COMPLETED' }, _sum: { agreedAmount: true }, _avg: { agreedAmount: true } }),
         c.serviceCategory.count({ where: { active: true } }),
+        c.shop.count({ where: { status: 'PENDING' } }),
       ]);
     const byStatus = Object.fromEntries(bookingsByStatus.map((b) => [b.status, b._count]));
     return {
@@ -109,6 +110,7 @@ export class AdminController {
       completedBookingValue: completedValue._sum.agreedAmount ?? 0,
       averageBookingValue: Math.round(completedValue._avg.agreedAmount ?? 0),
       activeCategories,
+      pendingShops,
     };
   }
 
@@ -180,6 +182,7 @@ export class AdminController {
       select: {
         id: true, phone: true, email: true, fullName: true, role: true, status: true, locale: true, createdAt: true,
         addresses: true,
+        shop: { select: { id: true, name: true, status: true } },
         workerProfile: {
           include: {
             skills: { include: { category: { select: { nameEn: true } } } },
@@ -192,7 +195,7 @@ export class AdminController {
     });
     if (!user) throw notFound('User');
     const history = await this.prisma.activityLog.findMany({
-      where: { OR: [{ entityId: id }, { entityId: user.workerProfile?.id ?? '-' }, { actorId: id }] },
+      where: { OR: [{ entityId: id }, { entityId: user.workerProfile?.id ?? user.shop?.id ?? '-' }, { actorId: id }] },
       orderBy: { createdAt: 'desc' },
       take: 50,
       include: { actor: { select: { fullName: true, role: true } } },

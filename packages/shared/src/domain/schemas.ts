@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ComplaintType, DocumentType, EXPENSE_KINDS, Locale, PROJECT_TYPES, PROVIDER_TYPES } from './enums';
+import { ComplaintType, DocumentType, EXPENSE_KINDS, Locale, PRODUCT_CATEGORIES, PROJECT_TYPES, PROVIDER_TYPES } from './enums';
 import { PricingModel } from './pricing';
 
 /**
@@ -51,7 +51,7 @@ export const signupCompleteSchema = z.object({
   code: otpCodeSchema,
   fullName: z.string().trim().min(2, 'errors.nameTooShort').max(100),
   password: passwordSchema,
-  role: z.enum(['CUSTOMER', 'WORKER']),
+  role: z.enum(['CUSTOMER', 'WORKER', 'SUPPLIER']),
   locale: localeSchema.default('en'),
 });
 
@@ -257,6 +257,65 @@ export const projectItemSchema = z
   .refine((i) => i.quantity * i.rate <= 2_000_000_000, { message: 'errors.tooLarge', path: ['quantity'] });
 export const projectExpenseSchema = z.object({ kind: z.enum(EXPENSE_KINDS), title: longName, amount: rupees });
 
+// ---------- building materials ----------
+
+export const shopSchema = z.object({
+  name: longName,
+  about: z.string().trim().max(1000).optional(),
+  /** PAN or VAT registration, checked by staff. Nine digits. */
+  panNo: z.string().trim().regex(/^\d{9}$/, 'errors.panInvalid'),
+  city: z.string().trim().min(2, 'errors.required').max(60),
+  addressText: z.string().trim().min(3, 'errors.addressTooShort').max(250),
+  lat: latitude.optional(),
+  lng: longitude.optional(),
+  deliveryKm: z.number().int().min(1, 'errors.required').max(200),
+  deliveryFee: z.number().int().min(0).max(1_000_000),
+  /** Orders of at least this much are delivered free. */
+  freeDeliveryFrom: z.number().int().min(1).max(100_000_000).nullable().optional(),
+  isOpen: z.boolean().default(true),
+}).refine((s) => (s.lat === undefined) === (s.lng === undefined), { message: 'errors.latLngPair', path: ['lat'] });
+
+export const productSchema = z.object({
+  category: z.enum(PRODUCT_CATEGORIES),
+  name: longName,
+  description: z.string().trim().max(1000).optional(),
+  unit: z.string().trim().min(1, 'errors.required').max(20),
+  price: rupees,
+  minQuantity: z.number().int().min(1, 'errors.required').max(100_000).default(1),
+  inStock: z.boolean().default(true),
+});
+
+export const productSearchSchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  category: z.enum(PRODUCT_CATEGORIES).optional(),
+  sort: z.enum(['new', 'price']).default('new'),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(30),
+});
+
+export const createOrderSchema = z
+  .object({
+    shopId: z.string().min(1),
+    items: z.array(z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(100_000) })).min(1).max(50),
+    addressId: z.string().optional(),
+    addressText: z.string().trim().max(250).optional(),
+    lat: latitude.optional(),
+    lng: longitude.optional(),
+    projectId: z.string().optional(),
+    note: z.string().trim().max(500).optional(),
+    /** The total the buyer saw, so a price change in between is noticed. */
+    expectedTotal: z.number().int().min(0),
+  })
+  .refine(hasLocation, { message: 'errors.locationRequired', path: ['addressText'] })
+  .refine((o) => new Set(o.items.map((i) => i.productId)).size === o.items.length, { message: 'errors.required', path: ['items'] });
+
+export const deliveryFeeFor = (shop: { deliveryFee: number; freeDeliveryFrom: number | null }, itemsTotal: number) =>
+  shop.freeDeliveryFrom !== null && itemsTotal >= shop.freeDeliveryFrom ? 0 : shop.deliveryFee;
+
+export const orderPaidSchema = z.object({ method: z.enum(PAYMENT_METHODS) });
+
 export const messageSchema = z.object({ body: z.string().trim().min(1, 'errors.required').max(2000) });
 
 export const bookingActionSchema = z.object({
@@ -292,6 +351,10 @@ export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
 export type ProjectItemInput = z.infer<typeof projectItemSchema>;
 export type ProjectExpenseInput = z.infer<typeof projectExpenseSchema>;
+export type ShopInput = z.infer<typeof shopSchema>;
+export type ProductInput = z.infer<typeof productSchema>;
+export type ProductSearchInput = z.infer<typeof productSearchSchema>;
+export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type PaymentInput = z.infer<typeof paymentSchema>;
 export type PriceChangeInput = z.infer<typeof priceChangeSchema>;
 export type ReviewInput = z.infer<typeof reviewSchema>;

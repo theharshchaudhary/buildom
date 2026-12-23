@@ -8,7 +8,7 @@ export interface PendingSignup {
   phone: string;
   fullName: string;
   password: string;
-  role: 'CUSTOMER' | 'WORKER';
+  role: 'CUSTOMER' | 'WORKER' | 'SUPPLIER';
   locale: Locale;
   devCode?: string;
   cooldownSeconds: number;

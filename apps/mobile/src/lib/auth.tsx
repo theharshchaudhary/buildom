@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, registerTokenStore } from './api';
+import { clearCarts } from './cart';
 import { storage } from './storage';
 import type { AuthResponse, SessionUser } from './types';
 
@@ -27,12 +29,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sessionRef = useRef<Session | null>(null);
   const refreshing = useRef<Promise<string | null> | null>(null);
 
+  const qc = useQueryClient();
   const persist = useCallback(async (s: Session | null) => {
+    // Nothing one person loaded may show up for the next one on this phone.
+    if (s?.user.id !== sessionRef.current?.user.id) {
+      qc.clear();
+      clearCarts();
+    }
     sessionRef.current = s;
     setSession(s);
     if (s) await storage.set(KEY, JSON.stringify(s));
     else await storage.remove(KEY);
-  }, []);
+  }, [qc]);
 
   useEffect(() => {
     storage

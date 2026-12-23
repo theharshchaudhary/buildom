@@ -18,7 +18,7 @@ const detailsSchema = signupCompleteSchema.omit({ code: true });
  */
 export default function Signup() {
   const { t, locale } = useI18n();
-  const [role, setRole] = useState<'CUSTOMER' | 'WORKER'>('CUSTOMER');
+  const [role, setRole] = useState<'CUSTOMER' | 'WORKER' | 'SUPPLIER'>('CUSTOMER');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -58,6 +58,15 @@ export default function Signup() {
             hint={t('auth.roleWorkerHint')}
             selected={role === 'WORKER'}
             onPress={() => setRole('WORKER')}
+          />
+        </Row>
+        <Row>
+          <RoleOption
+            icon="storefront-outline"
+            title={t('auth.roleSupplier')}
+            hint={t('auth.roleSupplierHint')}
+            selected={role === 'SUPPLIER'}
+            onPress={() => setRole('SUPPLIER')}
           />
         </Row>
       </View>

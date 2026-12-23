@@ -1,4 +1,4 @@
-import type { BookingAction, BookingStatus, ExpenseKind, Locale, PaymentMethod, PricingModel, ProjectType, ProviderType, Role } from '@buildom/shared';
+import type { BookingAction, BookingStatus, ExpenseKind, Locale, OrderAction, OrderStatus, PaymentMethod, PricingModel, ProductCategory, ProjectType, ProviderType, Role, ShopStatus } from '@buildom/shared';
 
 /** Response shapes from the API (apps/api). Keep in step with the controllers. */
 
@@ -217,5 +217,67 @@ export interface ProjectDetail extends ProjectBase {
   stages: { id: string; name: string; done: boolean }[];
   items: { id: string; kind: ExpenseKind; name: string; unit: string; quantity: number; rate: number }[];
   expenses: { id: string; kind: ExpenseKind; title: string; amount: number; spentAt: string }[];
+  /** Missing from older servers. */
+  paidForMaterials?: number;
+  orders?: { id: string; status: OrderStatus; total: number; paidAt: string | null; createdAt: string; shop: { name: string } }[];
   jobs: (Pick<Job, 'id' | 'title' | 'status' | 'addressText' | 'budgetMin' | 'budgetMax' | 'createdAt' | 'category'>)[];
+}
+
+export interface Product {
+  id: string;
+  category: ProductCategory;
+  name: string;
+  description: string | null;
+  unit: string;
+  price: number;
+  minQuantity: number;
+  inStock: boolean;
+  imageUrl: string | null;
+}
+export interface ProductCard extends Product {
+  shop: { id: string; name: string; city: string | null };
+  distanceKm: number | null;
+  /** Null when we don't know where the buyer is. */
+  delivers: boolean | null;
+}
+export interface Shop {
+  id: string;
+  name: string;
+  about: string | null;
+  city: string | null;
+  addressText: string | null;
+  deliveryKm: number;
+  deliveryFee: number;
+  freeDeliveryFrom: number | null;
+  products: Product[];
+}
+export interface MyShop extends Shop {
+  panNo: string | null;
+  lat: number | null;
+  lng: number | null;
+  isOpen: boolean;
+  status: ShopStatus;
+  statusNote: string | null;
+  products: (Product & { hidden: boolean })[];
+}
+export interface MaterialOrder {
+  id: string;
+  status: OrderStatus;
+  statusReason: string | null;
+  addressText: string | null;
+  lat: number | null;
+  lng: number | null;
+  note: string | null;
+  itemsTotal: number;
+  deliveryFee: number;
+  total: number;
+  paidAt: string | null;
+  paidMethod: PaymentMethod | null;
+  createdAt: string;
+  items: { id: string; name: string; unit: string; price: number; quantity: number }[];
+  buyer: { fullName: string; phone: string | null };
+  shop: { id: string; name: string; city: string | null; addressText: string | null; phone: string | null };
+  project: { id: string; name: string } | null;
+  availableActions: OrderAction[];
+  canMarkPaid: boolean;
 }

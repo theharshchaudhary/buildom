@@ -1,4 +1,4 @@
-import type { BookingStatus, ComplaintStatus } from '@buildom/shared';
+import type { BookingStatus, ComplaintStatus, OrderStatus, ShopStatus } from '@buildom/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { AccountStatus, JobStatus, PaymentStatus, VerificationStatus } from '@/lib/types';
@@ -119,6 +119,25 @@ export const jobStatusLabel = (s: JobStatus) => jobMeta[s][0];
 export const JobPill = ({ status }: { status: JobStatus }) => <Pill tone={jobMeta[status][1]}>{jobMeta[status][0]}</Pill>;
 export const budget = (j: { budgetMin: number | null; budgetMax: number | null }) =>
   j.budgetMin && j.budgetMax && j.budgetMin !== j.budgetMax ? `${npr(j.budgetMin)} to ${npr(j.budgetMax)}` : npr(j.budgetMax ?? j.budgetMin);
+
+const shopMeta: Record<ShopStatus, [string, Tone]> = {
+  DRAFT: ['Not filled in', 'neutral'],
+  PENDING: ['Waiting for check', 'hivis'],
+  APPROVED: ['Approved', 'ok'],
+  REJECTED: ['Rejected', 'bad'],
+};
+export const ShopPill = ({ status }: { status: ShopStatus }) => <Pill tone={shopMeta[status][1]}>{shopMeta[status][0]}</Pill>;
+
+const orderMeta: Record<OrderStatus, [string, Tone]> = {
+  PLACED: ['Waiting for shop', 'warn'],
+  ACCEPTED: ['Accepted', 'navy'],
+  ON_THE_WAY: ['On the way', 'hivis'],
+  DELIVERED: ['Delivered', 'ok'],
+  REJECTED: ['Declined by shop', 'neutral'],
+  CANCELLED: ['Cancelled', 'neutral'],
+};
+export const OrderPill = ({ status }: { status: OrderStatus }) => <Pill tone={orderMeta[status][1]}>{orderMeta[status][0]}</Pill>;
+export const orderStatusLabel = (s: OrderStatus) => orderMeta[s][0];
 
 const verificationTone: Record<VerificationStatus, Tone> = {
   NOT_SUBMITTED: 'neutral',

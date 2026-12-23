@@ -27,7 +27,12 @@ export async function call(method, path, { token, body, form } = {}) {
 
 export async function signup(role, name) {
   const phone = randomPhone(role === 'WORKER' ? '981' : '984');
-  const start = await call('POST', '/auth/signup/start', { body: { phone } });
+  let start = await call('POST', '/auth/signup/start', { body: { phone } });
+  // Another test file switches sign-ups off for a moment to check that rule.
+  for (let i = 0; i < 20 && start.data.error?.code === 'SIGNUPS_CLOSED'; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    start = await call('POST', '/auth/signup/start', { body: { phone } });
+  }
   assert.equal(start.status, 200, JSON.stringify(start.data));
   assert.match(start.data.devCode, /^\d{6}$/);
   const done = await call('POST', '/auth/signup/complete', {

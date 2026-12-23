@@ -11,6 +11,7 @@ export default function Index() {
   if (!user) return <Redirect href="/welcome" />;
   if (user.role === 'CUSTOMER') return <Redirect href="/customer/home" />;
   if (user.role === 'WORKER') return <Redirect href="/worker/jobs" />;
+  if (user.role === 'SUPPLIER') return <Redirect href="/supplier/orders" />;
 
   // Admin and operations staff use the web dashboard.
   return (

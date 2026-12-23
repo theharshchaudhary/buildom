@@ -1,5 +1,4 @@
-// Buildom: Phase 1 (MVP marketplace) data model.
-// Contractors, suppliers, payments, BOQ and project management come later.
+// Buildom data model.
 
 generator client {
   provider      = "prisma-client-js"
@@ -17,6 +16,7 @@ datasource db {
 enum Role {
   CUSTOMER
   WORKER
+  SUPPLIER
   ADMIN
   OPS
 }
@@ -76,6 +76,37 @@ enum ExpenseKind {
   MATERIAL
   LABOUR
   OTHER
+}
+
+enum ProductCategory {
+  CEMENT
+  STEEL
+  BRICKS
+  SAND
+  TIMBER
+  ROOFING
+  TILES
+  PAINT
+  PLUMBING
+  ELECTRICAL
+  TOOLS
+  OTHER
+}
+
+enum ShopStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  ON_THE_WAY
+  DELIVERED
+  REJECTED
+  CANCELLED
 }
 
 enum DocumentStatus {
@@ -176,6 +207,8 @@ model User {
   refreshTokens   RefreshToken[]
   jobs            Job[]           @relation("CustomerJobs")
   projects        Project[]
+  shop            Shop?
+  materialOrders  MaterialOrder[]
   customerBookings Booking[]      @relation("CustomerBookings")
   reviewsWritten  Review[]        @relation("ReviewAuthor")
   complaints      Complaint[]     @relation("ComplaintAuthor")
@@ -534,6 +567,7 @@ model Project {
   items    ProjectItem[]
   expenses ProjectExpense[]
   jobs     Job[]
+  orders   MaterialOrder[]
 
   @@index([customerId, updatedAt])
 }
@@ -575,6 +609,102 @@ model ProjectExpense {
   spentAt   DateTime    @default(now())
 
   @@index([projectId])
+}
+
+// ---------- building materials ----------
+
+model Shop {
+  id               String     @id @default(cuid())
+  userId           String     @unique
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  about            String?
+  panNo            String?
+  city             String?
+  addressText      String?
+  lat              Float?
+  lng              Float?
+  deliveryKm       Int        @default(10)
+  deliveryFee      Int        @default(0)
+  freeDeliveryFrom Int?
+  isOpen           Boolean    @default(true)
+  status           ShopStatus @default(DRAFT)
+  statusNote       String? // why staff rejected it
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  products Product[]
+  orders   MaterialOrder[]
+
+  @@index([status, updatedAt])
+}
+
+model Product {
+  id          String          @id @default(cuid())
+  shopId      String
+  shop        Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  category    ProductCategory
+  name        String
+  description String?
+  unit        String
+  price       Int // NPR per unit
+  minQuantity Int             @default(1)
+  inStock     Boolean         @default(true)
+  hidden      Boolean         @default(false) // taken down by staff
+  imageKey    String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  orderItems OrderItem[]
+
+  @@index([shopId])
+  @@index([category, price])
+}
+
+model MaterialOrder {
+  id           String         @id @default(cuid())
+  buyerId      String
+  buyer        User           @relation(fields: [buyerId], references: [id])
+  shopId       String
+  shop         Shop           @relation(fields: [shopId], references: [id])
+  projectId    String?
+  project      Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  status       OrderStatus    @default(PLACED)
+  addressText  String?
+  lat          Float?
+  lng          Float?
+  note         String?
+  itemsTotal   Int
+  deliveryFee  Int
+  total        Int
+  statusReason String?
+  acceptedAt   DateTime?
+  deliveredAt  DateTime?
+  paidAt       DateTime?
+  paidMethod   PaymentMethod?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  items OrderItem[]
+
+  @@index([buyerId, status])
+  @@index([shopId, status])
+  @@index([projectId])
+}
+
+/// Name and price as they were when ordered.
+model OrderItem {
+  id        String        @id @default(cuid())
+  orderId   String
+  order     MaterialOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String?
+  product   Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name      String
+  unit      String
+  price     Int
+  quantity  Int
+
+  @@index([orderId])
 }
 
 // ---------- support & operations ----------

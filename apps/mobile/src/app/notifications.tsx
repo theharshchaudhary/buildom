@@ -24,6 +24,8 @@ const ICON: Record<string, IconName> = {
   Booking: 'calendar-outline',
   Chat: 'chatbubble-ellipses-outline',
   Job: 'briefcase-outline',
+  Order: 'cube-outline',
+  Shop: 'storefront-outline',
   WorkerProfile: 'shield-checkmark-outline',
   Complaint: 'chatbox-ellipses-outline',
 };
@@ -33,6 +35,8 @@ function target(n: Notification): Href | null {
   if (n.entityType === 'Booking') return { pathname: '/booking/[id]', params: { id: n.entityId } };
   if (n.entityType === 'Chat') return { pathname: '/chat/[bookingId]', params: { bookingId: n.entityId } };
   if (n.entityType === 'Job') return { pathname: '/job/[id]', params: { id: n.entityId } };
+  if (n.entityType === 'Order') return { pathname: '/orders/[id]', params: { id: n.entityId } };
+  if (n.entityType === 'Shop') return '/shop-profile';
   if (n.entityType === 'WorkerProfile') return '/verification';
   if (n.entityType === 'Complaint') return '/support';
   return null;

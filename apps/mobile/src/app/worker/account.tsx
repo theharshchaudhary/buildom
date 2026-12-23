@@ -33,6 +33,10 @@ export default function WorkerAccount() {
         <MenuRow icon="images-outline" label={t('worker.portfolioTitle')} hint={p?.portfolio.length ? `${p.portfolio.length}` : undefined} onPress={() => router.push('/portfolio')} />
         <MenuRow icon="pricetags-outline" label={t('worker.myQuotes')} onPress={() => router.push('/my-quotes')} last />
       </MenuGroup>
+      <MenuGroup title={t('shop.materials')}>
+        <MenuRow icon="storefront-outline" label={t('shop.materials')} onPress={() => router.push('/materials')} />
+        <MenuRow icon="cube-outline" label={t('shop.myOrders')} onPress={() => router.push('/orders')} last />
+      </MenuGroup>
     </AccountScreen>
   );
 }

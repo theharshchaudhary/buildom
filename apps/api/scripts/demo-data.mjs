@@ -101,6 +101,36 @@ for (const w of WORKERS) {
 const customers = {};
 for (const c of CUSTOMERS) customers[c.phone] = { token: await account(c.phone, c.name, 'CUSTOMER'), ...c };
 
+// Suppliers of building materials. Prices are examples, not market rates.
+const SHOPS = [
+  {
+    phone: '9821000001', owner: 'Mohan Agrawal', at: 'baneshwor',
+    shop: { name: 'Himal Hardware', panNo: '301111111', addressText: 'New Baneshwor Chowk', deliveryKm: 20, deliveryFee: 800, freeDeliveryFrom: 50000, about: 'Cement, rods and tools. Same-day delivery inside the Ring Road.' },
+    products: [
+      ['CEMENT', 'OPC cement, 50 kg', 'bag', 780, 10], ['CEMENT', 'PPC cement, 50 kg', 'bag', 690, 10], ['STEEL', 'TMT rod, 12 mm', 'kg', 105, 50],
+      ['STEEL', 'Binding wire', 'kg', 140, 1], ['TOOLS', 'Wheelbarrow', 'piece', 5200, 1], ['ROOFING', 'Colour roofing sheet, 0.41 mm', 'sheet', 1650, 5],
+    ],
+  },
+  {
+    phone: '9821000002', owner: 'Sarita Joshi', at: 'patan',
+    shop: { name: 'Patan Tiles and Paint', panNo: '302222222', addressText: 'Lagankhel', deliveryKm: 15, deliveryFee: 500, about: 'Tiles, paint and bathroom fittings.' },
+    products: [
+      ['TILES', 'Floor tile, 2 x 2 ft', 'box', 1450, 5], ['TILES', 'Bathroom wall tile, 12 x 18 in', 'box', 980, 5], ['PAINT', 'Interior emulsion paint, 20 L', 'bucket', 7800, 1],
+      ['PAINT', 'Weather coat exterior paint, 20 L', 'bucket', 11500, 1], ['PLUMBING', 'Basin mixer tap', 'piece', 3400, 1], ['BRICKS', 'Machine-made brick', 'piece', 18, 500],
+    ],
+  },
+];
+for (const s of SHOPS) {
+  const token = await account(s.phone, s.owner, 'SUPPLIER');
+  const { city, lat, lng } = PLACES[s.at];
+  let mine = await call('GET', '/shop', { token });
+  if (mine.status === 'DRAFT') mine = await call('PUT', '/shop', { token, body: { ...s.shop, city, lat, lng } });
+  if (mine.status === 'PENDING') await call('POST', `/admin/shops/${mine.id}/decision`, { token: admin, body: { decision: 'APPROVE' } });
+  if (!mine.products.length) {
+    for (const [category, name, unit, price, minQuantity] of s.products) await call('POST', '/shop/products', { token, body: { category, name, unit, price, minQuantity } });
+  }
+}
+
 const existing = await call('GET', '/bookings', { token: customers['9841000001'].token });
 if (existing.length > 0) {
   console.log('Demo bookings already exist; accounts and verifications refreshed.');

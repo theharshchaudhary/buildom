@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
-import type { ProviderType } from '@buildom/shared';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import type { ProductCategory, ProviderType } from '@buildom/shared';
 import { api } from './api';
-import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MyQuote, Paged, ProjectDetail, ProjectSummary, ProviderCard, WorkerFeedJob } from './types';
+import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MaterialOrder, MyQuote, MyShop, Paged, ProductCard, ProjectDetail, ProjectSummary, ProviderCard, Shop, WorkerFeedJob } from './types';
 
 /** How often open screens check for changes made by the other person. */
 export const LIVE_MS = 10_000;
@@ -110,5 +110,20 @@ export const useJobQuotes = (id: string, enabled: boolean) =>
   useQuery({ queryKey: ['job-quotes', id], queryFn: () => api<JobQuote[]>('GET', `/jobs/${id}/quotes`), enabled, refetchInterval: LIVE_MS });
 export const useMyQuotes = (enabled = true) =>
   useQuery({ queryKey: ['my-quotes'], queryFn: () => api<MyQuote[]>('GET', '/worker/quotes'), enabled, refetchInterval: LIVE_MS });
-export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: () => api<ProjectSummary[]>('GET', '/projects') });
+export const useProjects = (enabled = true) =>
+  useQuery({ queryKey: ['projects'], queryFn: () => api<ProjectSummary[]>('GET', '/projects'), enabled });
 export const useProject = (id: string) => useQuery({ queryKey: ['project', id], queryFn: () => api<ProjectDetail>('GET', `/projects/${id}`) });
+
+export const useProducts = (params: { q?: string; category?: ProductCategory; sort?: 'new' | 'price'; lat?: number; lng?: number }) =>
+  useInfiniteQuery({
+    queryKey: ['products', params],
+    queryFn: ({ pageParam }) => api<Paged<ProductCard>>('GET', '/materials', { query: { ...params, page: pageParam }, auth: false }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+  });
+export const useShop = (id: string) => useQuery({ queryKey: ['shop', id], queryFn: () => api<Shop>('GET', `/shops/${id}`, { auth: false }) });
+export const useMyShop = () => useQuery({ queryKey: ['my-shop'], queryFn: () => api<MyShop>('GET', '/shop') });
+export const useOrders = (scope?: 'active' | 'past') =>
+  useQuery({ queryKey: ['orders', scope ?? 'all'], queryFn: () => api<MaterialOrder[]>('GET', '/orders', { query: { scope } }), refetchInterval: LIVE_MS });
+export const useOrder = (id: string) =>
+  useQuery({ queryKey: ['order', id], queryFn: () => api<MaterialOrder>('GET', `/orders/${id}`), refetchInterval: LIVE_MS });
