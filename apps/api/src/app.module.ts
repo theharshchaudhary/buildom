@@ -14,6 +14,7 @@ import { BookingsService } from './marketplace/bookings.service';
 import { CancellationPolicy } from './marketplace/cancellation.policy';
 import { JobsService } from './marketplace/jobs.service';
 import { MarketplaceController } from './marketplace/marketplace.controller';
+import { SettingsController } from './settings/settings.controller';
 import { ComplaintsController } from './support/complaints.controller';
 import { UsersController } from './users/users.controller';
 import { ProvidersController, WorkerSelfController } from './workers/workers.controller';
@@ -40,6 +41,7 @@ class HealthController {
     MarketplaceController,
     ComplaintsController,
     AdminController,
+    SettingsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

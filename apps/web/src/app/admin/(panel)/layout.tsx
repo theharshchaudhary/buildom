@@ -20,7 +20,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     { href: '/admin/bookings', label: 'Bookings', waiting: stats.bookings.DISPUTED ?? 0 },
     { href: '/admin/users', label: 'People' },
     { href: '/admin/categories', label: 'Services' },
+    { href: '/admin/settings', label: 'Rules' },
     { href: '/admin/activity', label: 'Audit log' },
+    { href: '/admin/password', label: 'My password' },
   ];
 
   return (

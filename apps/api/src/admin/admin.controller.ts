@@ -10,6 +10,7 @@ import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
 import { BookingsService, recomputeRating } from '../marketplace/bookings.service';
 import { StorageService } from '../common/common.module';
+import { SettingsService } from '../settings/settings.service';
 
 const page = {
   page: z.coerce.number().int().min(1).default(1),
@@ -74,6 +75,7 @@ export class AdminController {
     private readonly notifications: NotificationsService,
     private readonly bookings: BookingsService,
     private readonly storage: StorageService,
+    private readonly settings: SettingsService,
   ) {}
 
   // ---------- overview (req. 8.1) ----------
@@ -226,7 +228,8 @@ export class AdminController {
       const openComplaints = await this.prisma.complaint.count({
         where: { againstId: w.userId, status: { in: ['OPEN', 'INVESTIGATING', 'ESCALATED'] } },
       });
-      if (w.verificationLevel < 3 || w.jobsCompleted < 5 || w.ratingAvg < 4 || openComplaints > 0) {
+      const { trustedMinJobs, trustedMinRating } = await this.settings.all();
+      if (w.verificationLevel < 3 || w.jobsCompleted < trustedMinJobs || w.ratingAvg < trustedMinRating || openComplaints > 0) {
         throw badRequest('NOT_ELIGIBLE_FOR_TRUSTED');
       }
     }

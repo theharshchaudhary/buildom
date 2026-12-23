@@ -4,6 +4,7 @@ import type { ProviderSearchInput, WorkerProfileInput } from '@buildom/shared';
 import { StorageService } from '../common/common.module';
 import { badRequest, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { boundingBox, distanceKm } from './geo';
 
 /** Workers appear in search and can quote only after their identity is approved (level 2+). */
@@ -34,6 +35,7 @@ export class WorkersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly settings: SettingsService,
   ) {}
 
   toCard(w: CardRow, distance?: number) {
@@ -226,6 +228,15 @@ export class WorkersService {
 
   async updateProfile(userId: string, input: WorkerProfileInput) {
     const { categoryIds, ...fields } = input;
+    if (fields.hourlyRate !== undefined) {
+      const { minHourlyRate, maxHourlyRate } = await this.settings.all();
+      if (fields.hourlyRate < minHourlyRate) {
+        throw badRequest('RATE_TOO_LOW', 'errors.rateTooLow', { hourlyRate: 'errors.rateTooLow' });
+      }
+      if (maxHourlyRate > 0 && fields.hourlyRate > maxHourlyRate) {
+        throw badRequest('RATE_TOO_HIGH', 'errors.rateTooHigh', { hourlyRate: 'errors.rateTooHigh' });
+      }
+    }
     const valid = await this.prisma.serviceCategory.count({ where: { id: { in: categoryIds }, active: true } });
     if (valid !== new Set(categoryIds).size) throw badRequest('BAD_CATEGORY', 'errors.pickOneSkill');
 

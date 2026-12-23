@@ -454,3 +454,12 @@ model ActivityLog {
   @@index([entityType, entityId])
   @@index([actorId])
 }
+
+/// Business rules changed from the admin panel. Definitions and defaults are in
+/// packages/shared/src/domain/settings.ts; only overrides are stored.
+model AppSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}

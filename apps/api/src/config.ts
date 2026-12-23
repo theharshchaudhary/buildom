@@ -24,11 +24,11 @@ export const config = {
    */
   demoAllowConsoleOtp: process.env.DEMO_ALLOW_CONSOLE_OTP === 'true',
   uploadDir: process.env.UPLOAD_DIR ?? './uploads',
-  providerResponseHours: Number(process.env.PROVIDER_RESPONSE_HOURS ?? 24),
   corsOrigins: (process.env.CORS_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
+  login: { maxFailures: 10, lockMinutes: 15 },
   otp: {
     ttlMinutes: 10,
     maxAttempts: 5,

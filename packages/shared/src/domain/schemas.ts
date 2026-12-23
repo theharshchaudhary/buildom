@@ -67,6 +67,11 @@ export const passwordResetCompleteSchema = z.object({
   password: passwordSchema,
 });
 
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'errors.required'),
+  newPassword: passwordSchema,
+});
+
 export const refreshSchema = z.object({ refreshToken: z.string().min(1) });
 
 // ---------- profile / addresses ----------

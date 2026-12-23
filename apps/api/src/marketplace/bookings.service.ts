@@ -14,12 +14,10 @@ import type { AuthUser } from '../common/auth.decorators';
 import { ActivityService, NotificationsService } from '../common/common.module';
 import { badRequest, conflict, forbidden, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
-import { config } from '../config';
+import { SettingsService } from '../settings/settings.service';
 import { MIN_SEARCHABLE_LEVEL } from '../workers/workers.service';
 import { CancellationPolicy } from './cancellation.policy';
 import { JobsService } from './jobs.service';
-
-const respondBy = () => new Date(Date.now() + config.providerResponseHours * 3600_000);
 
 const bookingInclude = {
   job: {
@@ -71,7 +69,12 @@ export class BookingsService {
     private readonly policy: CancellationPolicy,
     private readonly activity: ActivityService,
     private readonly notifications: NotificationsService,
+    private readonly settings: SettingsService,
   ) {}
+
+  private async respondBy() {
+    return new Date(Date.now() + (await this.settings.get('providerResponseHours')) * 3600_000);
+  }
 
   // ---------- creating bookings ----------
 
@@ -85,6 +88,7 @@ export class BookingsService {
     if (quote.status !== 'SUBMITTED') throw conflict('QUOTE_NOT_OPEN');
     if (quote.validUntil && quote.validUntil < new Date()) throw conflict('QUOTE_EXPIRED');
     if (quote.job.status !== 'OPEN') throw conflict('JOB_NOT_OPEN');
+    const respondBy = await this.respondBy();
 
     const booking = await this.prisma.$transaction(async (tx) => {
       const pending = await tx.booking.count({
@@ -104,7 +108,7 @@ export class BookingsService {
           quoteId: quote.id,
           agreedAmount: quote.amount,
           scheduledAt: quote.job.preferredDate,
-          respondBy: respondBy(),
+          respondBy,
         },
       });
       await tx.bookingEvent.create({
@@ -133,6 +137,7 @@ export class BookingsService {
 
     const { scheduledAt, ...jobInput } = input;
     const jobData = await this.jobs.resolveJobData(customerId, jobInput);
+    const respondBy = await this.respondBy();
     const booking = await this.prisma.$transaction(async (tx) => {
       const job = await tx.job.create({ data: { ...jobData, targetWorkerId: worker.id } });
       const b = await tx.booking.create({
@@ -142,7 +147,7 @@ export class BookingsService {
           workerId: worker.id,
           scheduledAt,
           agreedAmount: input.budgetMax ?? input.budgetMin ?? null,
-          respondBy: respondBy(),
+          respondBy,
         },
       });
       await tx.bookingEvent.create({
@@ -220,7 +225,7 @@ export class BookingsService {
     if (!canTransition(b.status, action, actor)) throw conflict('INVALID_TRANSITION');
 
     if (action === 'CANCEL') {
-      const decision = this.policy.evaluate(b, actor);
+      const decision = await this.policy.evaluate(b, actor);
       if (!decision.allowed) throw forbidden('CANCELLATION_NOT_ALLOWED', decision.reason);
     }
     if (action === 'ACCEPT' && b.respondBy < new Date()) throw conflict('REQUEST_EXPIRED');

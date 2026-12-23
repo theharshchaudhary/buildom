@@ -6,6 +6,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import type { SignupCompleteInput } from '@buildom/shared';
 import { config } from '../config';
 import { PrismaService } from '../common/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { ActivityService } from '../common/common.module';
 import { badRequest, conflict, forbidden, tooMany, unauthorized } from '../common/errors';
 import { SmsService } from './sms.service';
@@ -39,7 +40,11 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly sms: SmsService,
     private readonly activity: ActivityService,
+    private readonly settings: SettingsService,
   ) {}
+
+  /** Wrong-password counts per phone. In memory is enough: the API runs as one process. */
+  private readonly failedLogins = new Map<string, { count: number; until: number }>();
 
   // ---------- OTP ----------
 
@@ -63,8 +68,12 @@ export class AuthService {
     });
     await this.sms.send(phone, `Your Buildom code is ${code}. It expires in ${ttlMinutes} minutes. Do not share it.`);
 
+    // On a public demo server the code may be handed back for sign-up only. Returning a
+    // reset code would let anyone who knows a phone number take over that account.
     const devCode =
-      config.smsProvider === 'console' && (!config.isProd || config.demoAllowConsoleOtp) ? code : undefined;
+      config.smsProvider === 'console' && (!config.isProd || (config.demoAllowConsoleOtp && purpose === 'SIGNUP'))
+        ? code
+        : undefined;
     return { sentTo: phone, cooldownSeconds: resendCooldownSeconds, ...(devCode ? { devCode } : {}) };
   }
 
@@ -94,12 +103,14 @@ export class AuthService {
   // ---------- sign-up / login ----------
 
   async signupStart(phone: string) {
+    if (!(await this.settings.get('signupsOpen'))) throw forbidden('SIGNUPS_CLOSED', 'errors.signupsClosed');
     const exists = await this.prisma.user.findUnique({ where: { phone }, select: { id: true } });
     if (exists) throw conflict('PHONE_TAKEN', 'errors.phoneTaken');
     return this.sendOtp(phone, 'SIGNUP');
   }
 
   async signupComplete(input: SignupCompleteInput): Promise<AuthTokens> {
+    if (!(await this.settings.get('signupsOpen'))) throw forbidden('SIGNUPS_CLOSED', 'errors.signupsClosed');
     const exists = await this.prisma.user.findUnique({ where: { phone: input.phone }, select: { id: true } });
     if (exists) throw conflict('PHONE_TAKEN', 'errors.phoneTaken');
     await this.verifyOtp(input.phone, 'SIGNUP', input.code);
@@ -120,35 +131,71 @@ export class AuthService {
   }
 
   async login(phone: string, password: string): Promise<AuthTokens> {
+    this.assertNotLocked(phone);
     const user = await this.prisma.user.findUnique({ where: { phone } });
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
-    if (!user || !ok) throw unauthorized('BAD_CREDENTIALS', 'errors.badCredentials');
+    if (!user || !ok) {
+      this.recordFailure(phone);
+      throw unauthorized('BAD_CREDENTIALS', 'errors.badCredentials');
+    }
+    this.failedLogins.delete(phone);
     if (user.status === 'SUSPENDED') throw forbidden('ACCOUNT_SUSPENDED', 'errors.accountSuspended');
     return this.issueTokens(user);
   }
 
-  /** Always answers the same way, so it can't be used to check which numbers have accounts. */
+  private assertNotLocked(phone: string) {
+    const f = this.failedLogins.get(phone);
+    if (f && f.until < Date.now()) this.failedLogins.delete(phone);
+    else if (f && f.count >= config.login.maxFailures) throw tooMany('LOGIN_LOCKED', 'errors.loginLocked');
+  }
+
+  private recordFailure(phone: string) {
+    // Keep the map bounded if someone sprays random numbers.
+    if (this.failedLogins.size > 10_000) {
+      for (const [k, v] of this.failedLogins) if (v.until < Date.now()) this.failedLogins.delete(k);
+    }
+    const count = (this.failedLogins.get(phone)?.count ?? 0) + 1;
+    this.failedLogins.set(phone, { count, until: Date.now() + config.login.lockMinutes * 60_000 });
+  }
+
+  /** Change password while logged in. Signs out every device; the caller gets fresh tokens. */
+  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<AuthTokens> {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    this.assertNotLocked(user.phone);
+    if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      this.recordFailure(user.phone);
+      throw badRequest('CURRENT_PASSWORD_WRONG', 'errors.currentPasswordWrong');
+    }
+    await this.setPassword(userId, newPassword);
+    await this.activity.log(userId, 'auth.password_changed', 'User', userId);
+    return this.issueTokens(user);
+  }
+
+  private async setPassword(userId: string, password: string) {
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+      this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+  }
+
+  /**
+   * Always answers the same way, so it can't be used to check which numbers have accounts.
+   * Needs real SMS in production. Staff accounts never reset by code.
+   */
   async resetStart(phone: string) {
-    const user = await this.prisma.user.findUnique({ where: { phone }, select: { id: true } });
-    if (!user) return { sentTo: phone, cooldownSeconds: config.otp.resendCooldownSeconds };
+    if (config.isProd && config.smsProvider === 'console') throw forbidden('RESET_UNAVAILABLE', 'errors.resetUnavailable');
+    const user = await this.prisma.user.findUnique({ where: { phone }, select: { role: true } });
+    if (!user || user.role === 'ADMIN' || user.role === 'OPS') return { sentTo: phone, cooldownSeconds: config.otp.resendCooldownSeconds };
     return this.sendOtp(phone, 'RESET_PASSWORD');
   }
 
   async resetComplete(phone: string, code: string, password: string) {
     const user = await this.prisma.user.findUnique({ where: { phone } });
-    if (!user) throw badRequest('OTP_WRONG', 'errors.otpWrong');
+    if (!user || user.role === 'ADMIN' || user.role === 'OPS') throw badRequest('OTP_WRONG', 'errors.otpWrong');
     await this.verifyOtp(phone, 'RESET_PASSWORD', code);
-    await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: user.id },
-        data: { passwordHash: await bcrypt.hash(password, BCRYPT_ROUNDS) },
-      }),
-      // Log out every device.
-      this.prisma.refreshToken.updateMany({
-        where: { userId: user.id, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-    ]);
+    await this.setPassword(user.id, password);
+    this.failedLogins.delete(phone);
     await this.activity.log(user.id, 'auth.password_reset', 'User', user.id);
     return { ok: true };
   }

@@ -57,7 +57,7 @@ export function describeError(e: unknown): string {
   if (e.status === 403) return 'Your role cannot do this. Ask an administrator.';
   const byCode: Record<string, string> = {
     NOT_ELIGIBLE_FOR_TRUSTED:
-      'Buildom Trusted needs skill verification (level 3), at least 5 completed jobs, a 4.0+ rating and no open complaints.',
+      'This worker does not meet the Buildom Trusted bar set under Rules, or has open complaints.',
     INVALID_TRANSITION: 'This booking has moved on since the page loaded. Reload to see its current status.',
     BOOKING_CHANGED: 'This booking has moved on since the page loaded. Reload to see its current status.',
     CANNOT_CHANGE_OWN_STATUS: 'You cannot change the status of your own account.',

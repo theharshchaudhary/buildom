@@ -5,6 +5,7 @@ import type { AuthUser } from '../common/auth.decorators';
 import { NotificationsService, StorageService } from '../common/common.module';
 import { badRequest, conflict, forbidden, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { distanceKm } from '../workers/geo';
 import { MIN_SEARCHABLE_LEVEL, WorkersService } from '../workers/workers.service';
 
@@ -33,6 +34,7 @@ export class JobsService {
     private readonly workers: WorkersService,
     private readonly storage: StorageService,
     private readonly notifications: NotificationsService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** Validates category and address ownership, and copies the saved address onto the job. */
@@ -200,8 +202,10 @@ export class JobsService {
     if (!w.skills.some((s) => s.categoryId === job.categoryId)) throw forbidden('SKILL_MISMATCH');
     if (input.validUntil && input.validUntil < new Date()) throw badRequest('VALID_UNTIL_PAST');
 
+    const validDays = await this.settings.get('quoteValidDays');
+    const validUntil = input.validUntil ?? (validDays > 0 ? new Date(Date.now() + validDays * 86_400_000) : undefined);
     try {
-      const quote = await this.prisma.quote.create({ data: { ...input, jobId, workerId: w.id } });
+      const quote = await this.prisma.quote.create({ data: { ...input, validUntil, jobId, workerId: w.id } });
       await this.notifications.notify(job.customerId, 'quote.received', { entityType: 'Job', entityId: jobId });
       return quote;
     } catch (e) {

@@ -3,6 +3,8 @@ export function describeAction(action: string): string {
   const map: Record<string, string> = {
     'auth.signup': 'signed up',
     'auth.password_reset': 'reset their password',
+    'auth.password_changed': 'changed their password',
+    'settings.update': 'changed a rule',
     'verification.document_uploaded': 'uploaded a verification document',
     'verification.submitted': 'sent their profile for verification',
     'verification.document_viewed': 'viewed an identity document',

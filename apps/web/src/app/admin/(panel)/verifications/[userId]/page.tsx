@@ -6,11 +6,10 @@ import { LevelPill, Pill, Sheet, VerificationPill, btn, textarea } from '@/compo
 import { ApiError, api } from '@/lib/api';
 import { date, npr, phone, sentence } from '@/lib/format';
 import type { UserDetail, VerificationDoc } from '@/lib/types';
+import type { SettingValues } from '@buildom/shared';
 import { decide, reviewDocument } from '../actions';
 
 export const metadata: Metadata = { title: 'Review worker' };
-
-const TRUSTED_RULES = { minLevel: 3, minJobs: 5, minRating: 4 };
 
 export default async function ReviewWorkerPage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params;
@@ -23,10 +22,12 @@ export default async function ReviewWorkerPage({ params }: { params: Promise<{ u
   }
   const w = user.workerProfile;
   if (!w) notFound();
+  const rules = await api<SettingValues>('GET', '/admin/settings');
+  const bar = `skill verification, ${rules.trustedMinJobs}+ completed jobs, a ${rules.trustedMinRating.toFixed(1)}+ rating and no complaints`;
 
   const idDocs = w.documents.filter((d) => ['CITIZENSHIP', 'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENSE'].includes(d.type));
   const trustedReady =
-    w.verificationLevel >= TRUSTED_RULES.minLevel && w.jobsCompleted >= TRUSTED_RULES.minJobs && w.ratingAvg >= TRUSTED_RULES.minRating && user._count.complaintsAgainst === 0;
+    w.verificationLevel >= 3 && w.jobsCompleted >= rules.trustedMinJobs && w.ratingAvg >= rules.trustedMinRating && user._count.complaintsAgainst === 0;
   const age = w.dateOfBirth ? Math.floor((Date.now() - new Date(w.dateOfBirth).getTime()) / (365.25 * 86400_000)) : null;
 
   return (
@@ -96,8 +97,8 @@ export default async function ReviewWorkerPage({ params }: { params: Promise<{ u
                   title="Approve: Buildom Trusted"
                   hint={
                     trustedReady
-                      ? 'Meets the bar: skill verified, 5+ jobs, 4.0+ rating, no complaints.'
-                      : 'Not yet eligible: needs skill verification, 5+ completed jobs, a 4.0+ rating and no complaints.'
+                      ? `Meets the bar: ${bar}.`
+                      : `Not yet eligible: needs ${bar}.`
                   }
                   disabled={!trustedReady}
                   defaultChecked={w.verificationLevel >= 3 && trustedReady}

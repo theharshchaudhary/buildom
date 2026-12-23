@@ -6,6 +6,7 @@ import path from 'node:path';
 import { config } from '../config';
 import { badRequest } from './errors';
 import { PrismaService } from './prisma.service';
+import { SettingsService } from '../settings/settings.service';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -112,7 +113,7 @@ export class StorageService {
 
 @Global()
 @Module({
-  providers: [PrismaService, ActivityService, NotificationsService, StorageService],
-  exports: [PrismaService, ActivityService, NotificationsService, StorageService],
+  providers: [PrismaService, ActivityService, NotificationsService, StorageService, SettingsService],
+  exports: [PrismaService, ActivityService, NotificationsService, StorageService, SettingsService],
 })
 export class CommonModule {}

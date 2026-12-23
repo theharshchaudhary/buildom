@@ -227,6 +227,51 @@ test('Phase 1 marketplace flow', async (t) => {
     assert.equal(job.data.status, 'CANCELLED');
   });
 
+  await t.test('staff rules change behaviour, and only administrators can edit them', async () => {
+    const admin = (await call('POST', '/auth/login', { body: { phone: ADMIN_PHONE, password: ADMIN_PASSWORD } })).data.accessToken;
+    const before = (await call('GET', '/admin/settings', { token: admin })).data;
+    assert.equal((await call('PATCH', '/admin/settings', { token: customer.token, body: { signupsOpen: false } })).status, 403);
+    assert.equal((await call('PATCH', '/admin/settings', { token: admin, body: { providerResponseHours: 0 } })).status, 400, 'limits enforced');
+    assert.equal((await call('PATCH', '/admin/settings', { token: admin, body: { nope: 1 } })).status, 400, 'unknown key refused');
+    try {
+      const set = await call('PATCH', '/admin/settings', { token: admin, body: { signupsOpen: false, providerResponseHours: 2, customerCancelCutoffHours: 72 } });
+      assert.equal(set.status, 200, JSON.stringify(set.data));
+      assert.equal((await call('POST', '/auth/signup/start', { body: { phone: randomPhone('984') } })).status, 403, 'sign-ups closed');
+
+      const b = await call('POST', '/bookings/direct', {
+        token: customer.token,
+        body: {
+          targetWorkerId: workerProfileId, categoryId: plumbing.id, title: 'Unblock drain pipe', description: 'Kitchen drain is blocked and smells.',
+          addressText: 'Lazimpat, Kathmandu', scheduledAt: new Date(Date.now() + 2 * 86400_000).toISOString(),
+        },
+      });
+      const hours = (new Date(b.data.respondBy) - Date.now()) / 3600_000;
+      assert.ok(hours > 1.9 && hours <= 2.01, `respondBy uses the rule, got ${hours}`);
+      await call('POST', `/bookings/${b.data.id}/actions/ACCEPT`, { token: worker.token, body: {} });
+      const late = await call('POST', `/bookings/${b.data.id}/actions/CANCEL`, { token: customer.token, body: {} });
+      assert.equal(late.status, 403, 'inside the 72 hour cut-off');
+      assert.equal(late.data.error.message, 'errors.cancelTooLate');
+      assert.equal((await call('POST', `/bookings/${b.data.id}/actions/CANCEL`, { token: worker.token, body: {} })).status, 201, 'worker rule is separate');
+    } finally {
+      await call('PATCH', '/admin/settings', { token: admin, body: before });
+    }
+  });
+
+  await t.test('passwords: change, lock-out, and staff cannot reset by code', async () => {
+    const p = await signup('CUSTOMER', 'Maya Lama');
+    assert.equal((await call('POST', '/me/password', { token: p.token, body: { currentPassword: 'wrong1234', newPassword: 'newpass123' } })).status, 400);
+    assert.equal((await call('POST', '/me/password', { token: p.token, body: { currentPassword: 'buildom123', newPassword: 'newpass123' } })).status, 201);
+    assert.equal((await call('POST', '/auth/refresh', { body: { refreshToken: p.refreshToken } })).status, 401, 'other devices signed out');
+    assert.equal((await call('POST', '/auth/login', { body: { phone: p.phone, password: 'newpass123' } })).status, 200);
+    for (let i = 0; i < 10; i++) await call('POST', '/auth/login', { body: { phone: p.phone, password: 'wrongpass1' } });
+    assert.equal((await call('POST', '/auth/login', { body: { phone: p.phone, password: 'newpass123' } })).status, 429, 'locked even with the right password');
+
+    // 200 without a code in dev, 403 on a server without real SMS. Never a code.
+    const staff = await call('POST', '/auth/password-reset/start', { body: { phone: ADMIN_PHONE } });
+    assert.ok([200, 403].includes(staff.status));
+    assert.equal(staff.data.devCode, undefined, 'no reset code for staff accounts');
+  });
+
   await t.test('complaints reach the admin', async () => {
     const c = await call('POST', '/complaints', {
       token: customer.token,

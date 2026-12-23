@@ -103,7 +103,7 @@ export default function WorkProfile() {
           <TextField label={t('worker.experience')} value={experience} onChangeText={(v) => setExperience(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={2} />
         </View>
         <View style={{ flex: 1 }}>
-          <TextField label={t('worker.rate')} prefix="Rs." value={rate} onChangeText={(v) => setRate(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={6} />
+          <TextField label={t('worker.rate')} prefix="Rs." value={rate} onChangeText={(v) => setRate(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={6} error={fieldErrors.hourlyRate} />
         </View>
       </Row>
       <TextField label={t('worker.specializations')} placeholder={t('worker.specializationsPlaceholder')} value={specs} onChangeText={setSpecs} />

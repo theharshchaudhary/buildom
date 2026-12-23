@@ -10,8 +10,9 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { addressSchema, updateProfileSchema, type AddressInput } from '@buildom/shared';
+import { addressSchema, changePasswordSchema, updateProfileSchema, type AddressInput } from '@buildom/shared';
 import { z } from 'zod';
+import { AuthService } from '../auth/auth.service';
 import { CurrentUser, type AuthUser } from '../common/auth.decorators';
 import { MAX_UPLOAD_BYTES, StorageService } from '../common/common.module';
 import { notFound } from '../common/errors';
@@ -26,6 +27,7 @@ export class UsersController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly auth: AuthService,
   ) {}
 
   @Get()
@@ -54,6 +56,11 @@ export class UsersController {
   async update(@CurrentUser() u: AuthUser, @Body(zod(updateProfileSchema)) body: z.infer<typeof updateProfileSchema>) {
     await this.prisma.user.update({ where: { id: u.id }, data: body });
     return this.me(u);
+  }
+
+  @Post('password')
+  changePassword(@CurrentUser() u: AuthUser, @Body(zod(changePasswordSchema)) body: z.infer<typeof changePasswordSchema>) {
+    return this.auth.changePassword(u.id, body.currentPassword, body.newPassword);
   }
 
   @Post('avatar')

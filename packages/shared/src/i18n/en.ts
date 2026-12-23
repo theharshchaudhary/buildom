@@ -384,6 +384,13 @@ export const en = {
     phoneTaken: 'An account with this number already exists. Log in instead.',
     badCredentials: 'Wrong mobile number or password.',
     accountSuspended: 'This account is suspended. Contact support.',
+    signupsClosed: 'New sign-ups are closed right now.',
+    resetUnavailable: 'Password reset by code is not available yet. Contact Buildom support.',
+    loginLocked: 'Too many wrong passwords. Try again in 15 minutes.',
+    currentPasswordWrong: 'Your current password is wrong.',
+    cancelTooLate: 'It is too late to cancel this booking. Contact Buildom support.',
+    rateTooLow: 'That rate is below the lowest allowed.',
+    rateTooHigh: 'That rate is above the highest allowed.',
   },
 };
 

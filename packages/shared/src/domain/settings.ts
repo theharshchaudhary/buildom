@@ -1,0 +1,136 @@
+/**
+ * Business rules staff can change from the admin panel, without a deploy.
+ * The API validates and stores overrides; anything not overridden uses `default`.
+ * Only add a setting here once some code actually reads it.
+ */
+export interface NumberSetting {
+  type: 'number';
+  group: SettingGroup;
+  label: string;
+  hint: string;
+  default: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+}
+export interface BooleanSetting {
+  type: 'boolean';
+  group: SettingGroup;
+  label: string;
+  hint: string;
+  default: boolean;
+}
+export type SettingGroup = 'Accounts' | 'Bookings' | 'Quotes' | 'Pricing' | 'Verification';
+export type SettingDefinition = NumberSetting | BooleanSetting;
+
+export const SETTINGS = {
+  signupsOpen: {
+    type: 'boolean',
+    group: 'Accounts',
+    label: 'Accept new sign-ups',
+    hint: 'When off, nobody can create an account. Existing people can still log in.',
+    default: true,
+  },
+  providerResponseHours: {
+    type: 'number',
+    group: 'Bookings',
+    label: 'Time to accept a request',
+    hint: 'A booking request expires if the worker has not answered by then.',
+    default: 24,
+    min: 1,
+    max: 168,
+    unit: 'hours',
+  },
+  customerCancelCutoffHours: {
+    type: 'number',
+    group: 'Bookings',
+    label: 'Customer cancellation cut-off',
+    hint: 'How long before the start time customers can still cancel a confirmed booking. 0 means any time.',
+    default: 0,
+    min: 0,
+    max: 168,
+    unit: 'hours',
+  },
+  workerCancelCutoffHours: {
+    type: 'number',
+    group: 'Bookings',
+    label: 'Worker cancellation cut-off',
+    hint: 'How long before the start time workers can still cancel a confirmed booking. 0 means any time.',
+    default: 0,
+    min: 0,
+    max: 168,
+    unit: 'hours',
+  },
+  quoteValidDays: {
+    type: 'number',
+    group: 'Quotes',
+    label: 'Quotes expire after',
+    hint: 'Applies to new quotes where the worker gave no end date. 0 means they never expire.',
+    default: 0,
+    min: 0,
+    max: 90,
+    unit: 'days',
+  },
+  minHourlyRate: {
+    type: 'number',
+    group: 'Pricing',
+    label: 'Lowest hourly rate',
+    hint: 'Workers cannot set a rate below this. 0 means no lower limit.',
+    default: 0,
+    min: 0,
+    max: 100_000,
+    unit: 'rupees',
+  },
+  maxHourlyRate: {
+    type: 'number',
+    group: 'Pricing',
+    label: 'Highest hourly rate',
+    hint: 'Workers cannot set a rate above this. 0 means no upper limit.',
+    default: 0,
+    min: 0,
+    max: 100_000,
+    unit: 'rupees',
+  },
+  trustedMinJobs: {
+    type: 'number',
+    group: 'Verification',
+    label: 'Jobs needed for Buildom Trusted',
+    hint: 'Completed jobs a skill-verified worker needs before staff can mark them Trusted.',
+    default: 5,
+    min: 0,
+    max: 500,
+    unit: 'jobs',
+  },
+  trustedMinRating: {
+    type: 'number',
+    group: 'Verification',
+    label: 'Rating needed for Buildom Trusted',
+    hint: 'Lowest average rating for Trusted workers.',
+    default: 4,
+    min: 0,
+    max: 5,
+    step: 0.1,
+    unit: 'out of 5',
+  },
+} as const satisfies Record<string, SettingDefinition>;
+
+export type SettingKey = keyof typeof SETTINGS;
+export type SettingValues = {
+  [K in SettingKey]: (typeof SETTINGS)[K]['type'] extends 'boolean' ? boolean : number;
+};
+
+export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
+
+export const defaultSettings = (): SettingValues =>
+  Object.fromEntries(SETTING_KEYS.map((k) => [k, SETTINGS[k].default])) as SettingValues;
+
+/** Why a value is not allowed for a setting, or null when it is fine. */
+export function settingProblem(key: SettingKey, value: unknown): string | null {
+  const def: SettingDefinition = SETTINGS[key];
+  if (def.type === 'boolean') return typeof value === 'boolean' ? null : `${def.label} must be on or off.`;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return `${def.label} must be a number.`;
+  if (value < def.min || value > def.max) return `${def.label} must be between ${def.min} and ${def.max}.`;
+  if (!def.step && !Number.isInteger(value)) return `${def.label} must be a whole number.`;
+  return null;
+}
