@@ -12,6 +12,7 @@ import { useI18n } from '../../lib/i18n';
 import { useBooking } from '../../lib/queries';
 import { useApiForm } from '../../lib/useApiForm';
 import { statusTone } from '../../ui/BookingCard';
+import { BookingMoney } from '../../ui/BookingMoney';
 import { Avatar, Badge, Button, Card, EmptyState, ErrorBanner, Row, Screen, Text, TextField, VerificationBadge, colors, spacing } from '../../ui';
 
 /** Actions that end or contest the booking: ask first, and offer a reason. */
@@ -141,6 +142,8 @@ export default function BookingScreen() {
         ) : null}
         <Text color={colors.textMuted}>{b.job.description}</Text>
       </Card>
+
+      <BookingMoney booking={b} iAmWorker={iAmWorker} />
 
       {/* Actions for whoever is looking */}
       {actions.length ? (

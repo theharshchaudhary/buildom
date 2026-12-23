@@ -4,51 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const API = process.env.API_URL ?? 'http://localhost:4000/api/v1';
-const ADMIN_PHONE = process.env.SEED_ADMIN_PHONE ?? '9800000000';
-const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'admin12345';
-
-const randomPhone = (prefix) => prefix + String(Math.floor(Math.random() * 1e7)).padStart(7, '0');
-
-/** Noon in Nepal, some days ahead: always inside default working hours. */
-const noonIn = (days) => {
-  const d = new Date(Date.now() + days * 86400_000);
-  d.setUTCHours(6, 15, 0, 0);
-  return d.toISOString();
-};
-
-async function call(method, path, { token, body, form } = {}) {
-  const headers = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (body) headers['Content-Type'] = 'application/json';
-  const res = await fetch(API + path, { method, headers, body: form ?? (body ? JSON.stringify(body) : undefined) });
-  const text = await res.text();
-  let data;
-  try { data = JSON.parse(text); } catch { data = text; }
-  return { status: res.status, data };
-}
-
-async function signup(role, name) {
-  const phone = randomPhone(role === 'WORKER' ? '981' : '984');
-  const start = await call('POST', '/auth/signup/start', { body: { phone } });
-  assert.equal(start.status, 200, JSON.stringify(start.data));
-  assert.match(start.data.devCode, /^\d{6}$/);
-  const done = await call('POST', '/auth/signup/complete', {
-    body: { phone, code: start.data.devCode, fullName: name, password: 'buildom123', role },
-  });
-  assert.equal(done.status, 201, JSON.stringify(done.data));
-  return { phone, token: done.data.accessToken, refreshToken: done.data.refreshToken, user: done.data.user };
-}
-
-// A 1x1 PNG, enough to exercise uploads.
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-  'base64',
-);
-
-// Kathmandu (customer) and Lalitpur (worker), about 4 km apart.
-const KTM = { lat: 27.7172, lng: 85.324 };
-const LALITPUR = { lat: 27.6644, lng: 85.3188 };
+import { API, ADMIN_PHONE, ADMIN_PASSWORD, randomPhone, noonIn, call, signup, PNG, KTM, LALITPUR } from './helpers.mjs';
 
 test('Phase 1 marketplace flow', async (t) => {
   const categories = (await call('GET', '/categories')).data;

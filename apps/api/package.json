@@ -14,7 +14,7 @@
     "dev": "nest start --watch",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test --test-concurrency=1 \"test/**/*.test.mjs\""
+    "test": "node --test --test-concurrency=2 \"test/**/*.test.mjs\""
   },
   "prisma": {
     "seed": "node prisma/seed.js"

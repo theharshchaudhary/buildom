@@ -1,4 +1,4 @@
-import type { BookingAction, BookingStatus, Locale, PricingModel, Role } from '@buildom/shared';
+import type { BookingAction, BookingStatus, Locale, PaymentMethod, PricingModel, Role } from '@buildom/shared';
 
 /** Response shapes from the API (apps/api). Keep in step with the controllers. */
 
@@ -83,6 +83,8 @@ export interface Booking {
     ratingAvg: number;
     user: { fullName: string; phone: string | null; avatarKey: string | null };
   };
+  proposedAmount: number | null;
+  proposedReason: string | null;
   unreadMessages: number;
   availableActions: BookingAction[];
   canReview: boolean;
@@ -101,7 +103,19 @@ export interface WorkerFeedJob {
   category: { nameEn: string; nameNe: string; icon: string };
 }
 
+export interface Payment {
+  id: string;
+  amount: number;
+  method: PaymentMethod;
+  reference: string | null;
+  status: 'PENDING' | 'CONFIRMED' | 'REJECTED';
+  recordedByRole: Role;
+  createdAt: string;
+}
+
 export interface BookingDetail extends Booking {
+  completedAt: string | null;
+  payments: Payment[];
   statusReason: string | null;
   job: Booking['job'] & { description: string; lat: number | null; lng: number | null };
   review: { id: string; overall: number } | null;
@@ -154,6 +168,8 @@ export interface JobQuote {
   amount: number;
   message: string | null;
   estimatedDuration: string | null;
+  counterAmount: number | null;
+  counterDeclined: boolean;
   status: 'SUBMITTED' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED';
   createdAt: string;
   worker: {
@@ -171,6 +187,7 @@ export interface JobQuote {
 export interface MyQuote {
   id: string;
   amount: number;
+  counterAmount: number | null;
   status: JobQuote['status'];
   createdAt: string;
   job: { id: string; title: string; status: JobStatus; category: { nameEn: string; nameNe: string } };

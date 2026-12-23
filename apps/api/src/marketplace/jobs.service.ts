@@ -254,6 +254,43 @@ export class JobsService {
     });
   }
 
+  // ---------- agreeing on a price ----------
+
+  /** The customer suggests another price for a quote. A new suggestion replaces the last one. */
+  async counterQuote(quoteId: string, customerId: string, amount: number) {
+    const quote = await this.prisma.quote.findFirst({
+      where: { id: quoteId, status: 'SUBMITTED', job: { customerId, status: 'OPEN' } },
+      select: { jobId: true, amount: true, worker: { select: { userId: true } } },
+    });
+    if (!quote) throw notFound('Quote');
+    if (quote.amount === amount) throw badRequest('SAME_PRICE');
+    const { count } = await this.prisma.quote.updateMany({ where: { id: quoteId, status: 'SUBMITTED' }, data: { counterAmount: amount, counterDeclined: false } });
+    if (!count) throw conflict('QUOTE_NOT_OPEN');
+    await this.notifications.notify(quote.worker.userId, 'quote.counter', { entityType: 'Job', entityId: quote.jobId, params: { amount: amount.toLocaleString('en-IN') } });
+    return { ok: true };
+  }
+
+  /** The worker changes their price: to the customer's suggestion or to any other. */
+  async reviseQuote(quoteId: string, workerUserId: string, amount: number) {
+    return this.answerCounter(quoteId, workerUserId, { amount, counterAmount: null, counterDeclined: false }, 'quote.revised', amount);
+  }
+
+  async declineCounter(quoteId: string, workerUserId: string) {
+    return this.answerCounter(quoteId, workerUserId, { counterAmount: null, counterDeclined: true }, 'quote.counter_declined');
+  }
+
+  private async answerCounter(quoteId: string, workerUserId: string, data: Prisma.QuoteUpdateManyMutationInput, event: string, amount?: number) {
+    const where = { id: quoteId, status: 'SUBMITTED' as const, worker: { userId: workerUserId } };
+    const quote = await this.prisma.quote.findFirst({ where, select: { jobId: true, job: { select: { customerId: true } } } });
+    if (!quote) throw notFound('Quote');
+    const { count } = await this.prisma.quote.updateMany({ where, data });
+    if (!count) throw conflict('QUOTE_NOT_OPEN');
+    await this.notifications.notify(quote.job.customerId, event, {
+      entityType: 'Job', entityId: quote.jobId, params: amount === undefined ? undefined : { amount: amount.toLocaleString('en-IN') },
+    });
+    return { ok: true };
+  }
+
   async withdrawQuote(quoteId: string, workerUserId: string) {
     const { count } = await this.prisma.quote.updateMany({
       where: { id: quoteId, status: 'SUBMITTED', worker: { userId: workerUserId } },

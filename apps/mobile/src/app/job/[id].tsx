@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { createQuoteSchema } from '@buildom/shared';
+import { createQuoteSchema, priceChangeSchema } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -11,6 +11,7 @@ import { useI18n } from '../../lib/i18n';
 import { useJob, useJobQuotes, useMyQuotes } from '../../lib/queries';
 import type { Booking, Job, JobQuote } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
+import { MoneyInput } from '../../ui/MoneyInput';
 import { jobTone } from '../../ui/JobCard';
 import { Avatar, Badge, Button, Card, EmptyState, ErrorBanner, Rating, Row, Screen, Text, TextField, VerificationBadge, colors, radius, spacing } from '../../ui';
 
@@ -97,11 +98,12 @@ function OwnerQuotes({ job, quotes, loading, hasActiveBooking }: { job: Job; quo
     setBusy(q.id);
     setError(null);
     try {
-      const booking = await api<Booking>('POST', `/quotes/${q.id}/accept`);
+      const booking = await api<Booking>('POST', `/quotes/${q.id}/accept`, { body: { amount: q.amount } });
       await Promise.all(['job', 'job-quotes', 'my-jobs', 'bookings'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       router.push({ pathname: '/booking/[id]', params: { id: booking.id } });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'common.somethingWrong');
+      void qc.invalidateQueries({ queryKey: ['job-quotes'] });
     } finally {
       setBusy(null);
     }
@@ -157,10 +159,13 @@ function OwnerQuotes({ job, quotes, loading, hasActiveBooking }: { job: Job; quo
             {t('common.years', { count: q.worker.experienceYears })} · {t('provider.jobsDone', { count: q.worker.jobsCompleted })}
             {q.estimatedDuration ? ` · ${q.estimatedDuration}` : ''}
           </Text>
+          {q.counterAmount ? <Text color={colors.warningText}>{t('money.suggested', { amount: npr(q.counterAmount) })}</Text> : null}
+          {q.counterDeclined ? <Text color={colors.textMuted}>{t('money.keepsPrice')}</Text> : null}
           <Row gap={spacing.sm}>
             <Button title={t('provider.portfolio')} kind="outline" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/provider/[id]', params: { id: q.worker.id } })} />
             <Button title={t('job.acceptQuote')} kind="accent" style={{ flex: 1 }} loading={busy === q.id} disabled={hasActiveBooking || (busy !== null && busy !== q.id)} onPress={() => accept(q)} />
           </Row>
+          {!hasActiveBooking ? <PriceEdit label={t('money.suggest')} send={t('money.suggestSend')} path={`/quotes/${q.id}/counter`} refresh={['job-quotes']} /> : null}
         </Card>
       ))}
       {!hasActiveBooking ? <Button title={t('job.cancelJob')} kind="ghost" loading={busy === 'cancel'} onPress={cancelJob} /> : null}
@@ -169,7 +174,7 @@ function OwnerQuotes({ job, quotes, loading, hasActiveBooking }: { job: Job; quo
 }
 
 /** Worker: send one quote per job, or see/withdraw the one already sent. */
-function WorkerQuote({ job, mine }: { job: Job; mine?: { id: string; amount: number; status: string } }) {
+function WorkerQuote({ job, mine }: { job: Job; mine?: { id: string; amount: number; counterAmount?: number | null; status: string } }) {
   const { t, npr } = useI18n();
   const qc = useQueryClient();
   const [amount, setAmount] = useState('');
@@ -183,6 +188,8 @@ function WorkerQuote({ job, mine }: { job: Job; mine?: { id: string; amount: num
       <Card style={{ gap: spacing.sm, borderWidth: 1.5, borderColor: colors.primary }}>
         <Text variant="h3">{t('job.youQuoted', { amount: npr(mine.amount) })}</Text>
         <Badge label={t(`worker.quoteStatus.${mine.status}`)} tone={mine.status === 'ACCEPTED' ? 'success' : mine.status === 'SUBMITTED' ? 'warning' : 'neutral'} />
+        {mine.status === 'SUBMITTED' && mine.counterAmount ? <CounterOffer quoteId={mine.id} amount={mine.counterAmount} /> : null}
+        {mine.status === 'SUBMITTED' ? <PriceEdit label={t('money.changeMine')} send={t('common.save')} path={`/quotes/${mine.id}/price`} refresh={['my-quotes']} /> : null}
         {mine.status === 'SUBMITTED' ? (
           <Button
             title={t('job.withdraw')}
@@ -219,5 +226,67 @@ function WorkerQuote({ job, mine }: { job: Job; mine?: { id: string; amount: num
         }
       />
     </Card>
+  );
+}
+
+/** A button that opens a one-field price form. */
+function PriceEdit({ label, send, path, refresh }: { label: string; send: string; path: string; refresh: string[] }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const { fieldErrors, formError, submitting, submit } = useApiForm();
+  if (!open) return <Button title={label} kind="ghost" onPress={() => setOpen(true)} />;
+  return (
+    <View style={{ gap: spacing.md }}>
+      <ErrorBanner message={formError} />
+      <MoneyInput label={label} value={amount} onChange={setAmount} error={fieldErrors.amount} />
+      <Row gap={spacing.sm}>
+        <Button title={t('common.cancel')} kind="outline" style={{ flex: 1 }} onPress={() => setOpen(false)} />
+        <Button
+          title={send}
+          style={{ flex: 1 }}
+          loading={submitting}
+          onPress={() =>
+            submit(priceChangeSchema, { amount: Number(amount) }, async (data) => {
+              await api('POST', path, { body: data });
+              await Promise.all(refresh.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+              setAmount('');
+              setOpen(false);
+            })
+          }
+        />
+      </Row>
+    </View>
+  );
+}
+
+/** Worker: answer the customer's suggested price. */
+function CounterOffer({ quoteId, amount }: { quoteId: string; amount: number }) {
+  const { t, npr } = useI18n();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const answer = async (path: string, body?: object) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('POST', `/quotes/${quoteId}/${path}`, body ? { body } : {});
+      await qc.invalidateQueries({ queryKey: ['my-quotes'] });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'common.somethingWrong');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.warningSoft }}>
+      <Text color={colors.warningText}>{t('money.customerSuggests', { amount: npr(amount) })}</Text>
+      <ErrorBanner message={error} />
+      <Row gap={spacing.sm}>
+        <Button title={t('money.keepMine')} kind="outline" style={{ flex: 1 }} disabled={busy} onPress={() => answer('counter/decline')} />
+        <Button title={t('money.accept', { amount: npr(amount) })} kind="accent" style={{ flex: 1 }} disabled={busy} onPress={() => answer('price', { amount })} />
+      </Row>
+    </View>
   );
 }

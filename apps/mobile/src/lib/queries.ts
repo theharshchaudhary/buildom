@@ -98,4 +98,4 @@ export const useJob = (id: string) => useQuery({ queryKey: ['job', id], queryFn:
 export const useJobQuotes = (id: string, enabled: boolean) =>
   useQuery({ queryKey: ['job-quotes', id], queryFn: () => api<JobQuote[]>('GET', `/jobs/${id}/quotes`), enabled, refetchInterval: LIVE_MS });
 export const useMyQuotes = (enabled = true) =>
-  useQuery({ queryKey: ['my-quotes'], queryFn: () => api<MyQuote[]>('GET', '/worker/quotes'), enabled });
+  useQuery({ queryKey: ['my-quotes'], queryFn: () => api<MyQuote[]>('GET', '/worker/quotes'), enabled, refetchInterval: LIVE_MS });

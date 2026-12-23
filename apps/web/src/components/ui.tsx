@@ -1,7 +1,7 @@
 import type { BookingStatus, ComplaintStatus } from '@buildom/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { AccountStatus, JobStatus, VerificationStatus } from '@/lib/types';
+import type { AccountStatus, JobStatus, PaymentStatus, VerificationStatus } from '@/lib/types';
 import { npr, sentence } from '@/lib/format';
 
 // ---------- buttons (class strings, so links and buttons can share them) ----------
@@ -152,6 +152,14 @@ export const LevelPill = ({ level }: { level: number }) => (
 
 const accountTone: Record<AccountStatus, Tone> = { ACTIVE: 'ok', SUSPENDED: 'bad', RESTRICTED: 'warn' };
 export const AccountPill = ({ status }: { status: AccountStatus }) => <Pill tone={accountTone[status]}>{sentence(status)}</Pill>;
+
+const paymentMeta: Record<PaymentStatus, [string, Tone]> = {
+  PENDING: ['Waiting for worker', 'warn'],
+  CONFIRMED: ['Received', 'ok'],
+  REJECTED: ['Worker says no', 'bad'],
+};
+export const PaymentPill = ({ status }: { status: PaymentStatus }) => <Pill tone={paymentMeta[status][1]}>{paymentMeta[status][0]}</Pill>;
+export const PAY_METHOD: Record<string, string> = { CASH: 'Cash', ESEWA: 'eSewa', KHALTI: 'Khalti', BANK: 'Bank transfer', OTHER: 'Other' };
 
 const complaintTone: Record<ComplaintStatus, Tone> = {
   OPEN: 'hivis',

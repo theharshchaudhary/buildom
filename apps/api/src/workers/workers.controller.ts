@@ -151,14 +151,20 @@ export class WorkerSelfController {
       select: {
         id: true,
         agreedAmount: true,
+        commissionAmount: true,
+        commissionPaidAt: true,
         completedAt: true,
+        payments: { where: { status: 'CONFIRMED' }, select: { amount: true } },
         job: { select: { title: true, category: { select: { nameEn: true, nameNe: true } } } },
       },
     });
+    const items = completed.map(({ payments, ...b }) => ({ ...b, paidAmount: payments.reduce((s, p) => s + p.amount, 0) }));
     return {
       totalEarnings: completed.reduce((s, b) => s + (b.agreedAmount ?? 0), 0),
+      received: items.reduce((s, b) => s + b.paidAmount, 0),
+      commissionDue: completed.reduce((s, b) => s + (b.commissionPaidAt ? 0 : b.commissionAmount), 0),
       completedJobs: completed.length,
-      items: completed,
+      items,
     };
   }
 

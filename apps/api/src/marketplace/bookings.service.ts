@@ -81,7 +81,7 @@ export class BookingsService {
   // ---------- creating bookings ----------
 
   /** Customer accepts a quote. Creates a booking that the provider must still approve. */
-  async fromQuote(customerId: string, quoteId: string) {
+  async fromQuote(customerId: string, quoteId: string, seenAmount?: number) {
     const quote = await this.prisma.quote.findUnique({
       where: { id: quoteId },
       include: { job: true, worker: { select: { userId: true } } },
@@ -90,6 +90,8 @@ export class BookingsService {
     if (quote.status !== 'SUBMITTED') throw conflict('QUOTE_NOT_OPEN');
     if (quote.validUntil && quote.validUntil < new Date()) throw conflict('QUOTE_EXPIRED');
     if (quote.job.status !== 'OPEN') throw conflict('JOB_NOT_OPEN');
+    // The worker may have changed the price since the customer opened the page.
+    if (seenAmount !== undefined && seenAmount !== quote.amount) throw conflict('PRICE_CHANGED', 'errors.priceChanged');
     const respondBy = await this.respondBy();
 
     const booking = await this.prisma.$transaction(async (tx) => {
@@ -98,8 +100,8 @@ export class BookingsService {
       });
       if (pending) throw conflict('JOB_HAS_ACTIVE_BOOKING');
       const { count } = await tx.quote.updateMany({
-        where: { id: quote.id, status: 'SUBMITTED' },
-        data: { status: 'ACCEPTED' },
+        where: { id: quote.id, status: 'SUBMITTED', amount: quote.amount },
+        data: { status: 'ACCEPTED', counterAmount: null },
       });
       if (!count) throw conflict('QUOTE_NOT_OPEN');
       const b = await tx.booking.create({
@@ -211,12 +213,12 @@ export class BookingsService {
   async get(id: string, user: AuthUser) {
     const b = await this.prisma.booking.findUnique({
       where: { id },
-      include: { ...bookingInclude, events: { orderBy: { createdAt: 'asc' } } },
+      include: { ...bookingInclude, events: { orderBy: { createdAt: 'asc' } }, payments: { orderBy: { createdAt: 'asc' }, include: { recordedBy: { select: { role: true } } } } },
     });
     if (!b) throw notFound('Booking');
     this.actorFor(b, user); // throws if not a participant
     const unreadMessages = await this.prisma.message.count({ where: { bookingId: id, senderId: { not: user.id }, readAt: null } });
-    return { ...this.present(b, user), events: b.events, unreadMessages };
+    return { ...this.present(b, user), events: b.events, payments: b.payments.map(({ recordedBy, recordedById: _, ...p }) => ({ ...p, recordedByRole: recordedBy.role })), unreadMessages };
   }
 
   private present(b: Prisma.BookingGetPayload<{ include: typeof bookingInclude }>, user: AuthUser) {
@@ -226,6 +228,9 @@ export class BookingsService {
     const revealContact = ['CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'DISPUTED'].includes(b.status);
     return {
       ...b,
+      // Between the worker and Buildom.
+      commissionAmount: actor === 'CUSTOMER' ? undefined : b.commissionAmount,
+      commissionPaidAt: actor === 'CUSTOMER' ? undefined : b.commissionPaidAt,
       customer: { ...b.customer, phone: revealContact || !isParticipantView ? b.customer.phone : null },
       worker: {
         ...b.worker,
@@ -312,6 +317,10 @@ export class BookingsService {
         // completedAt is set once, so a dispute-then-resolve doesn't count the job twice.
         if (!b.completedAt) {
           await tx.workerProfile.update({ where: { id: b.workerId }, data: { jobsCompleted: { increment: 1 } } });
+          const percent = await this.settings.get('commissionPercent');
+          // Read again: the price may have changed since this action loaded the booking.
+          const { agreedAmount } = await tx.booking.findUniqueOrThrow({ where: { id: b.id }, select: { agreedAmount: true } });
+          await tx.booking.update({ where: { id: b.id }, data: { commissionAmount: Math.round(((agreedAmount ?? 0) * percent) / 100) } });
         }
         break;
       case 'REJECT':
@@ -326,6 +335,7 @@ export class BookingsService {
         // A completed job that was disputed and then cancelled no longer counts.
         if (action === 'RESOLVE_CANCELLED' && b.completedAt) {
           await tx.workerProfile.update({ where: { id: b.workerId }, data: { jobsCompleted: { decrement: 1 } } });
+          if (!b.commissionPaidAt) await tx.booking.update({ where: { id: b.id }, data: { commissionAmount: 0 } });
         }
         if (b.quoteId && !customerEnded) {
           await tx.quote.update({ where: { id: b.quoteId }, data: { status: 'WITHDRAWN' } });

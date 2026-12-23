@@ -155,7 +155,7 @@ export function Button({
       ) : (
         <Row gap={spacing.sm}>
           {icon ? <Ionicons name={icon} size={18} color={c.fg} /> : null}
-          <Text variant="button" color={c.fg}>
+          <Text variant="button" color={c.fg} style={{ flexShrink: 1, textAlign: 'center' }}>
             {title}
           </Text>
         </Row>

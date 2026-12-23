@@ -96,6 +96,20 @@ enum BookingStatus {
   DISPUTED
 }
 
+enum PaymentMethod {
+  CASH
+  ESEWA
+  KHALTI
+  BANK
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING // the customer says they paid; the worker has not answered
+  CONFIRMED
+  REJECTED
+}
+
 enum ComplaintType {
   POOR_QUALITY
   MISCONDUCT
@@ -140,6 +154,7 @@ model User {
   notifications   Notification[]
   activity        ActivityLog[]
   messages        Message[]
+  payments        Payment[]
   docsReviewed    VerificationDocument[] @relation("DocReviewer")
 
   @@index([role, status])
@@ -343,7 +358,11 @@ model Quote {
 
   booking Booking?
 
-  // one quote per provider per job (negotiation rules still undecided)
+  /// The customer's suggested price, until the worker answers.
+  counterAmount     Int?
+  counterDeclined   Boolean       @default(false)
+
+  // one quote per provider per job; the price on it can be negotiated
   @@unique([jobId, workerId])
 }
 
@@ -364,6 +383,12 @@ model Booking {
   hours          Int?
   isEmergency    Boolean       @default(false)
   emergencyFee   Int           @default(0)
+  /// New price suggested by the worker, until the customer answers.
+  proposedAmount Int?
+  proposedReason String?
+  /// Buildom's share, fixed when the job completes.
+  commissionAmount Int         @default(0)
+  commissionPaidAt DateTime?
   respondBy      DateTime // provider must approve before this
   confirmedAt    DateTime?
   startedAt      DateTime?
@@ -375,6 +400,7 @@ model Booking {
   updatedAt      DateTime      @updatedAt
 
   events     BookingEvent[]
+  payments   Payment[]
   messages   Message[]
   review     Review?
   complaints Complaint[]
@@ -396,6 +422,24 @@ model Message {
   createdAt DateTime  @default(now())
 
   @@index([bookingId, createdAt])
+}
+
+/// Money one person says changed hands. Buildom never holds it.
+model Payment {
+  id           String        @id @default(cuid())
+  bookingId    String
+  booking      Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount       Int // NPR
+  method       PaymentMethod
+  reference    String?
+  status       PaymentStatus @default(PENDING)
+  recordedById String
+  recordedBy   User          @relation(fields: [recordedById], references: [id])
+  settledAt    DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([bookingId])
+  @@index([status, createdAt])
 }
 
 /// Every booking status change, for history and audit.

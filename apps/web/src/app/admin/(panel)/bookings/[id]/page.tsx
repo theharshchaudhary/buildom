@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, Submit } from '@/components/ActionForm';
-import { BookingPill, LevelPill, Pill, Sheet, bookingStatusLabel, btn, textarea } from '@/components/ui';
+import { BookingPill, LevelPill, PAY_METHOD, PaymentPill, Pill, Sheet, bookingStatusLabel, btn, textarea } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { dateTime, npr, phone } from '@/lib/format';
 import type { BookingDetail } from '@/lib/types';
@@ -90,6 +90,31 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
                 <dd>{b.review ? `${b.review.overall.toFixed(1)} out of 5` : 'None'}</dd>
               </dl>
             </div>
+          </Sheet>
+
+          <Sheet title="Payments">
+            {b.payments.length === 0 ? (
+              <p className="px-5 py-4 text-[15px] text-ink-muted">Nobody has recorded a payment.</p>
+            ) : (
+              <ul className="divide-y divide-rule">
+                {b.payments.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3 text-[15px]">
+                    <span>
+                      <span className="font-semibold tabular-nums">{npr(p.amount)}</span>{' '}
+                      <span className="text-ink-muted">
+                        {[PAY_METHOD[p.method], p.reference, dateTime(p.createdAt)].filter(Boolean).join(', ')}
+                      </span>
+                    </span>
+                    <PaymentPill status={p.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {b.commissionAmount ? (
+              <p className="border-t border-rule px-5 py-3 text-[14px] text-ink-muted">
+                Buildom commission: {npr(b.commissionAmount)}, {b.commissionPaidAt ? 'paid' : 'not paid yet'}
+              </p>
+            ) : null}
           </Sheet>
 
           <div className="grid gap-6 sm:grid-cols-2">

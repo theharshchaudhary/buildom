@@ -48,6 +48,8 @@ export interface Report {
   }[];
 }
 
+export type PaymentStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED';
+
 export interface Paged<T> {
   total: number;
   items: T[];
@@ -165,6 +167,9 @@ export interface BookingDetail {
   hours: number | null;
   isEmergency: boolean;
   emergencyFee: number;
+  commissionAmount: number;
+  commissionPaidAt: string | null;
+  payments: { id: string; amount: number; method: string; reference: string | null; status: PaymentStatus; createdAt: string }[];
   job: { id: string; title: string; description: string; addressText: string | null; category: { nameEn: string; nameNe: string } };
   customer: { id: string; fullName: string; phone: string | null };
   worker: { id: string; userId: string; verificationLevel: number; ratingAvg: number; user: { fullName: string; phone: string | null } };

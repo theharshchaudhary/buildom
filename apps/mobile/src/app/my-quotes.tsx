@@ -36,6 +36,11 @@ export default function MyQuotes() {
                 label={t(`worker.quoteStatus.${item.status}`)}
                 tone={item.status === 'ACCEPTED' ? 'success' : item.status === 'SUBMITTED' ? 'warning' : 'neutral'}
               />
+              {item.status === 'SUBMITTED' && item.counterAmount ? (
+                <Text color={colors.warningText} style={{ marginTop: spacing.sm }}>
+                  {t('money.customerSuggests', { amount: npr(item.counterAmount) })}
+                </Text>
+              ) : null}
             </View>
           </Card>
         )}

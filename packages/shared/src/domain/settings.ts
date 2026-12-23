@@ -82,6 +82,16 @@ export const SETTINGS = {
     max: 200,
     unit: 'percent',
   },
+  commissionPercent: {
+    type: 'number',
+    group: 'Pricing',
+    label: 'Buildom commission',
+    hint: 'Share of the agreed price a worker owes Buildom when a job is completed. Applies to jobs completed from now on. 0 means no commission.',
+    default: 0,
+    min: 0,
+    max: 50,
+    unit: 'percent',
+  },
   quoteValidDays: {
     type: 'number',
     group: 'Quotes',

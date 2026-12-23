@@ -11,10 +11,12 @@ import { Card, Row, Text, colors, radius, spacing } from '../../ui';
 interface Earnings {
   totalEarnings: number;
   completedJobs: number;
-  items: { id: string; agreedAmount: number | null; completedAt: string; job: { title: string; category: { nameEn: string; nameNe: string } } }[];
+  received?: number;
+  commissionDue?: number;
+  items: { id: string; agreedAmount: number | null; paidAmount?: number; completedAt: string; job: { title: string; category: { nameEn: string; nameNe: string } } }[];
 }
 
-/** Basic earnings record (MVP): total, completed jobs, and job-by-job amounts. No wallet yet. */
+/** What the worker earned, what customers have paid, and what is owed to Buildom. */
 export default function EarningsTab() {
   const { t, npr, name, locale } = useI18n();
   const q = useQuery({ queryKey: ['earnings'], queryFn: () => api<Earnings>('GET', '/worker/earnings') });
@@ -41,10 +43,16 @@ export default function EarningsTab() {
               <Row gap={spacing.sm}>
                 <Ionicons name="checkmark-done" size={18} color={colors.accent} />
                 <Text color={colors.textOnDark}>
-                  {e?.completedJobs ?? 0} {t('worker.jobsCompleted').toLowerCase()}
+                  {t('provider.jobsDone', { count: e?.completedJobs ?? 0 })}
                 </Text>
               </Row>
             </View>
+            {e?.received !== undefined ? (
+              <Row gap={spacing.md}>
+                <Figure label={t('money.receivedTotal')} value={npr(e.received)} />
+                {e.commissionDue ? <Figure label={t('money.commissionDue')} value={npr(e.commissionDue)} /> : null}
+              </Row>
+            ) : null}
             <Text variant="caption" color={colors.textMuted}>
               {t('worker.earningsNote')}
             </Text>
@@ -60,6 +68,11 @@ export default function EarningsTab() {
                 <Text variant="caption" color={colors.textMuted}>
                   {name(item.job.category)}, {new Date(item.completedAt).toLocaleDateString(locale === 'ne' ? 'ne-NP' : 'en-GB', { day: 'numeric', month: 'short' })}
                 </Text>
+                {item.agreedAmount && item.paidAmount !== undefined && item.paidAmount < item.agreedAmount ? (
+                  <Text variant="caption" color={colors.warningText}>
+                    {t('money.unpaid', { amount: npr(item.agreedAmount - item.paidAmount) })}
+                  </Text>
+                ) : null}
               </View>
               <Text variant="h3" color={colors.successText}>
                 {item.agreedAmount ? npr(item.agreedAmount) : '—'}
@@ -70,5 +83,18 @@ export default function EarningsTab() {
         ListEmptyComponent={<ListEmpty query={q} icon="wallet-outline" message={t('worker.earningsEmpty')} />}
       />
     </SafeAreaView>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <Card style={{ flex: 1 }}>
+      <Text variant="caption" color={colors.textMuted}>
+        {label}
+      </Text>
+      <Text variant="h2" color={colors.primary}>
+        {value}
+      </Text>
+    </Card>
   );
 }

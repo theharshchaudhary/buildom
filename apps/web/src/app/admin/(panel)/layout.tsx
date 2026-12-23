@@ -36,6 +36,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     {
       title: 'Manage',
       items: [
+        { href: '/admin/payments', label: 'Payments', icon: 'money' },
         { href: '/admin/reports', label: 'Reports', icon: 'report' },
         { href: '/admin/staff', label: 'Staff', icon: 'staff' },
         { href: '/admin/settings', label: 'Rules', icon: 'rules' },

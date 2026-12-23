@@ -61,6 +61,7 @@ export function describeError(e: unknown): string {
     INVALID_TRANSITION: 'This booking has moved on since the page loaded. Reload to see its current status.',
     BOOKING_CHANGED: 'This booking has moved on since the page loaded. Reload to see its current status.',
     CANNOT_CHANGE_OWN_STATUS: 'You cannot do that to your own account.',
+    AMOUNT_CHANGED: 'The amount has changed since the page loaded. Reload and check it again.',
     PHONE_TAKEN: 'That mobile number already has an account.',
     VALIDATION_FAILED: 'Some fields are missing or invalid.',
   };

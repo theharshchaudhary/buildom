@@ -190,7 +190,7 @@ export const createJobSchema = jobBaseSchema
     { message: 'errors.budgetRange', path: ['budgetMax'] },
   );
 
-/** Quote negotiation and expiry rules are still undecided: one quote per provider, optional validity. */
+/** One quote per provider. Its price can change while the job is open (priceChangeSchema). */
 export const createQuoteSchema = z.object({
   amount: z.number().int().min(1).max(100_000_000),
   message: z.string().trim().max(1000).optional(),
@@ -210,6 +210,17 @@ export const directBookingSchema = jobBaseSchema
   })
   .refine(hasLocation, { message: 'errors.locationRequired', path: ['addressText'] })
   .refine((b) => b.pricingModel !== 'HOURLY' || b.hours !== undefined, { message: 'errors.required', path: ['hours'] });
+
+export const PAYMENT_METHODS = ['CASH', 'ESEWA', 'KHALTI', 'BANK', 'OTHER'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+const rupees = z.number().int().min(1, 'errors.required').max(100_000_000);
+export const paymentSchema = z.object({
+  amount: rupees,
+  method: z.enum(PAYMENT_METHODS),
+  reference: z.string().trim().max(80).optional(),
+});
+export const priceChangeSchema = z.object({ amount: rupees, reason: z.string().trim().max(500).optional() });
 
 export const messageSchema = z.object({ body: z.string().trim().min(1, 'errors.required').max(2000) });
 
@@ -242,5 +253,7 @@ export type ProviderSearchInput = z.infer<typeof providerSearchSchema>;
 export type CreateJobInput = z.infer<typeof createJobSchema>;
 export type CreateQuoteInput = z.infer<typeof createQuoteSchema>;
 export type DirectBookingInput = z.infer<typeof directBookingSchema>;
+export type PaymentInput = z.infer<typeof paymentSchema>;
+export type PriceChangeInput = z.infer<typeof priceChangeSchema>;
 export type ReviewInput = z.infer<typeof reviewSchema>;
 export type ComplaintInput = z.infer<typeof complaintSchema>;

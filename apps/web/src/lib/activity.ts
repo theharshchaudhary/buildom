@@ -21,6 +21,7 @@ export function describeAction(action: string): string {
     'complaint.closed': 'closed a complaint',
     'category.create': 'added a service',
     'category.update': 'edited a service',
+    'commission.collected': 'marked commission as paid',
     'review.hide': 'hid a review',
     'review.show': 'showed a hidden review again',
     'staff.added': 'added a staff member',

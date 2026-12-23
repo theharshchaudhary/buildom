@@ -6,10 +6,12 @@ import {
   createJobSchema,
   createQuoteSchema,
   directBookingSchema,
+  priceChangeSchema,
   reviewSchema,
   type CreateJobInput,
   type CreateQuoteInput,
   type DirectBookingInput,
+  type PriceChangeInput,
   type ReviewInput,
 } from '@buildom/shared';
 import { z } from 'zod';
@@ -28,6 +30,8 @@ const participantActionSchema = z.enum([
   BookingAction.CANCEL,
   BookingAction.DISPUTE,
 ]);
+// Older app versions send no body.
+const acceptQuoteSchema = z.object({ amount: z.number().int().optional() }).optional();
 const scopeSchema = z.object({ scope: z.enum(['active', 'past', 'all']).default('all') });
 
 @Controller()
@@ -80,8 +84,27 @@ export class MarketplaceController {
   @Roles('CUSTOMER')
   @NotRestricted()
   @Post('quotes/:id/accept')
-  acceptQuote(@CurrentUser() u: AuthUser, @Param('id') id: string) {
-    return this.bookings.fromQuote(u.id, id);
+  acceptQuote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(zod(acceptQuoteSchema)) body: z.infer<typeof acceptQuoteSchema>) {
+    return this.bookings.fromQuote(u.id, id, body?.amount);
+  }
+
+  @Roles('CUSTOMER')
+  @NotRestricted()
+  @Post('quotes/:id/counter')
+  counterQuote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(zod(priceChangeSchema)) body: PriceChangeInput) {
+    return this.jobs.counterQuote(id, u.id, body.amount);
+  }
+
+  @Roles('WORKER')
+  @Post('quotes/:id/price')
+  reviseQuote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(zod(priceChangeSchema)) body: PriceChangeInput) {
+    return this.jobs.reviseQuote(id, u.id, body.amount);
+  }
+
+  @Roles('WORKER')
+  @Post('quotes/:id/counter/decline')
+  declineCounter(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    return this.jobs.declineCounter(id, u.id);
   }
 
   // ---------- jobs (worker) ----------
