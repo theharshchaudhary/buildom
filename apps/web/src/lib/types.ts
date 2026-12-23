@@ -21,6 +21,33 @@ export interface Trends {
   week: Record<'bookings' | 'customers' | 'completedValue', { now: number; before: number }>;
 }
 
+export type JobStatus = 'OPEN' | 'BOOKED' | 'CLOSED' | 'CANCELLED';
+
+interface ReportGroup {
+  name: string;
+  bookings: number;
+  completed: number;
+  value: number;
+}
+export interface Report {
+  totals: { bookings: number; completed: number; fellThrough: number; value: number; newCustomers: number; newWorkers: number };
+  services: ReportGroup[];
+  workers: ReportGroup[];
+  rows: {
+    id: string;
+    requestedAt: string;
+    completedAt: string | null;
+    status: BookingStatus;
+    job: string;
+    service: string;
+    customer: string;
+    worker: string;
+    amount: number | null;
+    charged: string;
+    emergency: boolean;
+  }[];
+}
+
 export interface Paged<T> {
   total: number;
   items: T[];

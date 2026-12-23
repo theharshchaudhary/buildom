@@ -343,6 +343,51 @@ test('Phase 1 marketplace flow', async (t) => {
     assert.equal(staff.data.devCode, undefined, 'no reset code for staff accounts');
   });
 
+  await t.test('staff accounts, restricted accounts, jobs, reviews and reports', async () => {
+    const login = async (phone, password) => (await call('POST', '/auth/login', { body: { phone, password } })).data.accessToken;
+    const admin = await login(ADMIN_PHONE, ADMIN_PASSWORD);
+    const phone = randomPhone('985');
+    const added = await call('POST', '/admin/staff', { token: admin, body: { phone, fullName: 'Nisha Ops', role: 'OPS' } });
+    assert.equal(added.status, 201, JSON.stringify(added.data));
+    assert.equal((await call('POST', '/admin/staff', { token: admin, body: { phone, fullName: 'Again', role: 'OPS' } })).status, 409);
+    const ops = await login(phone, added.data.temporaryPassword);
+    assert.ok(ops, 'temporary password works');
+    assert.equal((await call('GET', '/admin/staff', { token: ops })).status, 200);
+    assert.equal((await call('POST', '/admin/staff', { token: ops, body: { phone: randomPhone('985'), fullName: 'Sneaky', role: 'ADMIN' } })).status, 403, 'ops cannot add staff');
+    assert.equal((await call('POST', `/admin/users/${customer.user.id}/temporary-password`, { token: ops })).status, 403);
+    assert.equal((await call('PATCH', `/admin/staff/${customer.user.id}`, { token: admin, body: { role: 'ADMIN' } })).status, 404, 'a customer cannot be promoted this way');
+    const me = (await call('GET', '/me', { token: admin })).data;
+    assert.equal((await call('PATCH', `/admin/staff/${me.id}`, { token: admin, body: { role: 'OPS' } })).status, 400, 'no self-demotion');
+
+    const jobBody = { categoryId: plumbing.id, title: 'Leaking roof pipe', description: 'Water drips from the roof pipe.', addressText: 'Patan, Lalitpur' };
+    const r = await signup('CUSTOMER', 'Limited Lama');
+    const setStatus = (status) => call('POST', `/admin/users/${r.user.id}/status`, { token: admin, body: { status, reason: 'e2e test' } });
+    await setStatus('RESTRICTED');
+    assert.equal((await call('POST', '/jobs', { token: r.token, body: jobBody })).data.error.code, 'ACCOUNT_RESTRICTED');
+    assert.equal((await call('GET', '/jobs/mine', { token: r.token })).status, 200, 'can still look around');
+    await setStatus('ACTIVE');
+    assert.equal((await call('POST', '/jobs', { token: r.token, body: jobBody })).status, 201);
+
+    const jobs = (await call('GET', '/admin/jobs?q=limited lama', { token: ops })).data;
+    assert.equal(jobs.items[0].title, 'Leaking roof pipe');
+    assert.equal((await call('GET', `/admin/jobs/${jobs.items[0].id}`, { token: ops })).data.customer.fullName, 'Limited Lama');
+
+    const mine = (await call('GET', `/admin/bookings?userId=${worker.user.id}&pageSize=100`, { token: ops })).data;
+    assert.ok(mine.total > 3 && mine.items.every((b) => b.worker.id === workerProfileId));
+
+    const review = (await call('GET', '/admin/reviews', { token: admin })).data.items.find((x) => x.booking.worker.user.id === worker.user.id);
+    await call('POST', `/admin/reviews/${review.id}/hide`, { token: admin, body: { reason: 'e2e test' } });
+    assert.equal((await call('GET', `/providers/${workerProfileId}`)).data.ratingCount, 0, 'hidden reviews leave the rating');
+    await call('POST', `/admin/reviews/${review.id}/show`, { token: admin });
+    assert.equal((await call('GET', `/providers/${workerProfileId}`)).data.ratingAvg, 4.6);
+
+    const day = new Date(Date.now() + 5.75 * 3600_000).toISOString().slice(0, 10);
+    const report = (await call('GET', `/admin/reports/bookings?from=${day}&to=${day}`, { token: ops })).data;
+    assert.equal(report.rows.length, report.totals.bookings);
+    assert.equal(report.services.reduce((s, x) => s + x.value, 0), report.totals.value);
+    assert.equal((await call('GET', `/admin/reports/bookings?from=${day}&to=2020-01-01`, { token: ops })).status, 400);
+  });
+
   await t.test('complaints reach the admin', async () => {
     const c = await call('POST', '/complaints', {
       token: customer.token,

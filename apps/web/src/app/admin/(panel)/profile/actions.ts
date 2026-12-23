@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import type { ActionResult } from '@/components/ActionForm';
 import { api, describeError } from '@/lib/api';
@@ -19,4 +20,24 @@ export async function changePassword(_: ActionResult, form: FormData): Promise<A
   jar.set(ACCESS_COOKIE, tokens.accessToken, cookieOptions(ACCESS_MAX_AGE));
   jar.set(REFRESH_COOKIE, tokens.refreshToken, cookieOptions(REFRESH_MAX_AGE));
   return { ok: 'Password changed.' };
+}
+
+export async function saveProfile(_: ActionResult, form: FormData): Promise<ActionResult> {
+  try {
+    await api('PATCH', '/me', { body: { fullName: String(form.get('fullName') ?? ''), email: String(form.get('email') ?? '').trim() || null } });
+  } catch (e) {
+    return { error: describeError(e) };
+  }
+  revalidatePath('/admin', 'layout');
+  return { ok: 'Details saved.' };
+}
+
+export async function uploadPhoto(form: FormData): Promise<ActionResult> {
+  try {
+    await api('POST', '/me/avatar', { form });
+  } catch (e) {
+    return { error: describeError(e) };
+  }
+  revalidatePath('/admin', 'layout');
+  return { ok: 'Photo updated.' };
 }

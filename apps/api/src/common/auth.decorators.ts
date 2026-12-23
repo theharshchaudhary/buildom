@@ -14,6 +14,10 @@ export const ROLES = 'roles';
 /** Route is limited to these roles (ADMIN is not implied; list it). */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 
+export const NOT_RESTRICTED = 'notRestricted';
+/** Starts new business (jobs, quotes, bookings), so restricted accounts can't use it. */
+export const NotRestricted = () => SetMetadata(NOT_RESTRICTED, true);
+
 export const CurrentUser = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest().user,
 );

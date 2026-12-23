@@ -13,7 +13,7 @@ import {
   type ReviewInput,
 } from '@buildom/shared';
 import { z } from 'zod';
-import { CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
+import { CurrentUser, NotRestricted, Roles, type AuthUser } from '../common/auth.decorators';
 import { MAX_UPLOAD_BYTES } from '../common/common.module';
 import { zod } from '../common/zod.pipe';
 import { BookingsService } from './bookings.service';
@@ -40,6 +40,7 @@ export class MarketplaceController {
   // ---------- jobs (customer) ----------
 
   @Roles('CUSTOMER')
+  @NotRestricted()
   @Post('jobs')
   createJob(@CurrentUser() u: AuthUser, @Body(zod(createJobSchema)) body: CreateJobInput) {
     return this.jobs.create(u.id, body);
@@ -77,6 +78,7 @@ export class MarketplaceController {
 
   /** Accepting a quote creates a booking request the provider must approve. */
   @Roles('CUSTOMER')
+  @NotRestricted()
   @Post('quotes/:id/accept')
   acceptQuote(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     return this.bookings.fromQuote(u.id, id);
@@ -91,6 +93,7 @@ export class MarketplaceController {
   }
 
   @Roles('WORKER')
+  @NotRestricted()
   @Post('jobs/:id/quotes')
   quote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(zod(createQuoteSchema)) body: CreateQuoteInput) {
     return this.jobs.submitQuote(id, u.id, body);
@@ -111,6 +114,7 @@ export class MarketplaceController {
   // ---------- bookings ----------
 
   @Roles('CUSTOMER')
+  @NotRestricted()
   @Post('bookings/direct')
   direct(@CurrentUser() u: AuthUser, @Body(zod(directBookingSchema)) body: DirectBookingInput) {
     return this.bookings.direct(u.id, body);

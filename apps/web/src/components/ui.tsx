@@ -1,8 +1,8 @@
 import type { BookingStatus, ComplaintStatus } from '@buildom/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { AccountStatus, VerificationStatus } from '@/lib/types';
-import { sentence } from '@/lib/format';
+import type { AccountStatus, JobStatus, VerificationStatus } from '@/lib/types';
+import { npr, sentence } from '@/lib/format';
 
 // ---------- buttons (class strings, so links and buttons can share them) ----------
 
@@ -37,7 +37,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 /** White sheet for content. Headings inside are optional; not every block needs one. */
 export function Sheet({ children, className = '', title, aside }: { children: ReactNode; className?: string; title?: string; aside?: ReactNode }) {
   return (
-    <section className={`rounded-xl border border-rule bg-white shadow-sm ${className}`}>
+    <section className={`relative rounded-xl border border-rule bg-white shadow-sm ${className}`}>
       {title ? (
         <div className="flex items-center justify-between border-b border-rule px-5 py-3">
           <h2 className="text-[16px] font-semibold">{title}</h2>
@@ -108,6 +108,17 @@ const bookingLabel: Record<BookingStatus, string> = {
 };
 export const BookingPill = ({ status }: { status: BookingStatus }) => <Pill tone={bookingTone[status]}>{bookingLabel[status]}</Pill>;
 export const bookingStatusLabel = (s: BookingStatus) => bookingLabel[s];
+
+const jobMeta: Record<JobStatus, [string, Tone]> = {
+  OPEN: ['Getting quotes', 'hivis'],
+  BOOKED: ['Booked', 'navy'],
+  CLOSED: ['Done', 'ok'],
+  CANCELLED: ['Cancelled', 'neutral'],
+};
+export const jobStatusLabel = (s: JobStatus) => jobMeta[s][0];
+export const JobPill = ({ status }: { status: JobStatus }) => <Pill tone={jobMeta[status][1]}>{jobMeta[status][0]}</Pill>;
+export const budget = (j: { budgetMin: number | null; budgetMax: number | null }) =>
+  j.budgetMin && j.budgetMax && j.budgetMin !== j.budgetMax ? `${npr(j.budgetMin)} to ${npr(j.budgetMax)}` : npr(j.budgetMax ?? j.budgetMin);
 
 const verificationTone: Record<VerificationStatus, Tone> = {
   NOT_SUBMITTED: 'neutral',

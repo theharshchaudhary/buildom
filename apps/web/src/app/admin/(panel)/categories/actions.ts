@@ -30,3 +30,16 @@ export async function createCategory(_: ActionResult, form: FormData): Promise<A
   revalidatePath('/admin/categories');
   return { ok: `${nameEn} added. It stays hidden from the apps until you show it.` };
 }
+
+export async function editCategory(_: ActionResult, form: FormData): Promise<ActionResult> {
+  const text = (k: string) => String(form.get(k) ?? '').trim();
+  const sortOrder = Number(form.get('sortOrder'));
+  if (!Number.isInteger(sortOrder)) return { error: 'Position must be a whole number.' };
+  try {
+    await api('PATCH', `/admin/categories/${text('id')}`, { body: { nameEn: text('nameEn'), nameNe: text('nameNe'), icon: text('icon'), sortOrder } });
+  } catch (e) {
+    return { error: describeError(e) };
+  }
+  revalidatePath('/admin/categories');
+  return { ok: 'Service saved.' };
+}

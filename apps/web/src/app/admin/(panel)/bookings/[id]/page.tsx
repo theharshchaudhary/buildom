@@ -67,6 +67,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           <Sheet title="The job">
             <div className="space-y-3 px-5 py-4 text-[15px]">
               <p className="whitespace-pre-line">{b.job.description}</p>
+              <Link href={`/admin/jobs/${b.job.id}`} className="inline-block text-[14px] font-semibold text-navy-700 hover:underline">
+                See the job and its quotes
+              </Link>
               <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-2">
                 <dt className="text-ink-muted">Service</dt>
                 <dd>

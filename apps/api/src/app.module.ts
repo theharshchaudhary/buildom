@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AdminController } from './admin/admin.controller';
+import { ManagementController } from './admin/management.controller';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { SmsService } from './auth/sms.service';
@@ -42,6 +43,7 @@ class HealthController {
     MarketplaceController,
     ComplaintsController,
     AdminController,
+    ManagementController,
     SettingsController,
     PublicConfigController,
     ChatController,

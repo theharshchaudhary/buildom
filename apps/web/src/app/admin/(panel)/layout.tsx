@@ -5,6 +5,7 @@ import type { Stats } from '@/lib/types';
 import { logout } from '../login/actions';
 
 interface Me {
+  avatarUrl: string | null;
   fullName: string;
   role: string;
 }
@@ -26,8 +27,17 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     {
       title: 'Marketplace',
       items: [
+        { href: '/admin/jobs', label: 'Jobs', icon: 'job' },
         { href: '/admin/users', label: 'People', icon: 'people' },
         { href: '/admin/categories', label: 'Services', icon: 'service' },
+        { href: '/admin/reviews', label: 'Reviews', icon: 'review' },
+      ],
+    },
+    {
+      title: 'Manage',
+      items: [
+        { href: '/admin/reports', label: 'Reports', icon: 'report' },
+        { href: '/admin/staff', label: 'Staff', icon: 'staff' },
         { href: '/admin/settings', label: 'Rules', icon: 'rules' },
         { href: '/admin/activity', label: 'Audit log', icon: 'log' },
       ],

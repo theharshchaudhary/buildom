@@ -34,3 +34,9 @@ export const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().re
 /** Turns "+9779841234567" into "984-123-4567" for reading. */
 export const phone = (p: string | null | undefined) =>
   p ? p.replace(/^\+977(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3') : '—';
+
+/** Calendar days in Nepal, as YYYY-MM-DD. */
+const isoDay = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Kathmandu' });
+export const today = () => isoDay.format(new Date());
+export const daysAgo = (n: number) => isoDay.format(new Date(Date.now() - n * 86_400_000));
+export const isDay = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));

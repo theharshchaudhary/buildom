@@ -18,3 +18,12 @@ export async function setAccountStatus(_: ActionResult, form: FormData): Promise
   const done = { ACTIVE: 'Account reactivated.', SUSPENDED: 'Account suspended and signed out everywhere.', RESTRICTED: 'Account restricted.' };
   return { ok: done[status as keyof typeof done] ?? 'Saved.' };
 }
+
+export async function givePassword(_: ActionResult, form: FormData): Promise<ActionResult> {
+  try {
+    const r = await api<{ temporaryPassword: string }>('POST', `/admin/users/${String(form.get('userId'))}/temporary-password`);
+    return { ok: `New temporary password: ${r.temporaryPassword}. Tell the person now, it will not be shown again.` };
+  } catch (e) {
+    return { error: describeError(e) };
+  }
+}

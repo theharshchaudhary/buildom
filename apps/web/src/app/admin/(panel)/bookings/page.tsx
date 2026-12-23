@@ -2,6 +2,7 @@ import type { BookingStatus } from '@buildom/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BookingPill, Empty, FilterTabs, PageHeader, Pagination, Sheet, bookingStatusLabel, td, th } from '@/components/ui';
+import { SearchBox } from '@/components/SearchBox';
 import { api } from '@/lib/api';
 import { ago, dateTime, npr } from '@/lib/format';
 import type { BookingRow, Paged } from '@/lib/types';
@@ -10,28 +11,37 @@ export const metadata: Metadata = { title: 'Bookings' };
 
 const FILTERS: (BookingStatus | undefined)[] = [undefined, 'DISPUTED', 'REQUESTED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'REJECTED'];
 
-export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
+export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; page?: string }> }) {
   const sp = await searchParams;
   const status = FILTERS.includes(sp.status as BookingStatus) ? (sp.status as BookingStatus) : undefined;
   const page = Math.max(1, Number(sp.page) || 1);
   const pageSize = 25;
-  const data = await api<Paged<BookingRow>>('GET', '/admin/bookings', { query: { status, page, pageSize } });
+  const data = await api<Paged<BookingRow>>('GET', '/admin/bookings', { query: { status, q: sp.q, page, pageSize } });
+
+  const href = (over: { status?: string; page?: number }) => {
+    const u = new URLSearchParams();
+    if (over.status) u.set('status', over.status);
+    if (sp.q) u.set('q', sp.q);
+    if (over.page) u.set('page', String(over.page));
+    return `/admin/bookings${u.size ? `?${u}` : ''}`;
+  };
 
   return (
     <>
       <PageHeader title="Bookings" description="Every booking between a customer and a worker. Disputes need a staff decision." />
+      <SearchBox action="/admin/bookings" q={sp.q} label="Search bookings" placeholder="Job, customer or worker" keep={{ status }} />
       <FilterTabs
         current={status}
         items={FILTERS.map((s) => ({
           label: s ? bookingStatusLabel(s) : 'All',
           value: s,
-          href: s ? `/admin/bookings?status=${s}` : '/admin/bookings',
+          href: href({ status: s }),
           count: s === status ? data.total : undefined,
         }))}
       />
       <Sheet className="overflow-x-auto">
         {data.items.length === 0 ? (
-          <Empty>No bookings here.</Empty>
+          <Empty>{sp.q ? 'No bookings match that search.' : 'No bookings here.'}</Empty>
         ) : (
           <table className="w-full min-w-[820px] text-[15px]">
             <thead>
@@ -66,7 +76,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
             </tbody>
           </table>
         )}
-        <Pagination page={page} pageSize={pageSize} total={data.total} hrefFor={(p) => `/admin/bookings?${status ? `status=${status}&` : ''}page=${p}`} />
+        <Pagination page={page} pageSize={pageSize} total={data.total} hrefFor={(p) => href({ status, page: p })} />
       </Sheet>
     </>
   );

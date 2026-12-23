@@ -171,7 +171,8 @@ export class AuthService {
     return this.issueTokens(user);
   }
 
-  private async setPassword(userId: string, password: string) {
+  /** Sets a new password and signs the person out everywhere. */
+  async setPassword(userId: string, password: string) {
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),

@@ -21,7 +21,7 @@ type Query = Record<string, string | number | boolean | undefined | null>;
  * Calls the Buildom API with the signed-in staff member's token. Server-side only.
  * A 401 means the session is gone (proxy.ts already tried to refresh), so go to login.
  */
-export async function api<T>(method: string, path: string, opts: { body?: unknown; query?: Query } = {}): Promise<T> {
+export async function api<T>(method: string, path: string, opts: { body?: unknown; form?: FormData; query?: Query } = {}): Promise<T> {
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;
   const qs = opts.query
     ? '?' +
@@ -38,7 +38,7 @@ export async function api<T>(method: string, path: string, opts: { body?: unknow
       ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
     cache: 'no-store',
   });
   if (res.status === 401) redirect('/admin/login');
@@ -60,7 +60,8 @@ export function describeError(e: unknown): string {
       'This worker does not meet the Buildom Trusted bar set under Rules, or has open complaints.',
     INVALID_TRANSITION: 'This booking has moved on since the page loaded. Reload to see its current status.',
     BOOKING_CHANGED: 'This booking has moved on since the page loaded. Reload to see its current status.',
-    CANNOT_CHANGE_OWN_STATUS: 'You cannot change the status of your own account.',
+    CANNOT_CHANGE_OWN_STATUS: 'You cannot do that to your own account.',
+    PHONE_TAKEN: 'That mobile number already has an account.',
     VALIDATION_FAILED: 'Some fields are missing or invalid.',
   };
   if (byCode[e.code]) return byCode[e.code];

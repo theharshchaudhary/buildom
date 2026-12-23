@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import type { Role } from '@prisma/client';
 import { config } from '../config';
 import { PrismaService } from './prisma.service';
-import { IS_PUBLIC, ROLES } from './auth.decorators';
+import { IS_PUBLIC, NOT_RESTRICTED, ROLES } from './auth.decorators';
 import { forbidden, unauthorized } from './errors';
 
 /**
@@ -42,6 +42,9 @@ export class AuthGuard implements CanActivate {
     });
     if (!user) throw unauthorized('TOKEN_INVALID', 'common.somethingWrong');
     if (user.status === 'SUSPENDED') throw forbidden('ACCOUNT_SUSPENDED', 'errors.accountSuspended');
+    if (user.status === 'RESTRICTED' && this.reflector.getAllAndOverride<boolean>(NOT_RESTRICTED, targets)) {
+      throw forbidden('ACCOUNT_RESTRICTED', 'errors.accountRestricted');
+    }
     req.user = { id: user.id, role: user.role };
 
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES, targets);

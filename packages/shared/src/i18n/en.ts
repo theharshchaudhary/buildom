@@ -416,6 +416,7 @@ export const en = {
     phoneTaken: 'An account with this number already exists. Log in instead.',
     badCredentials: 'Wrong mobile number or password.',
     accountSuspended: 'This account is suspended. Contact support.',
+    accountRestricted: 'This account is limited, so you cannot start new jobs or bookings. Contact support.',
     signupsClosed: 'New sign-ups are closed right now.',
     resetUnavailable: 'Password reset by code is not available yet. Contact Buildom support.',
     loginLocked: 'Too many wrong passwords. Try again in 15 minutes.',

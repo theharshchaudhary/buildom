@@ -53,6 +53,9 @@ const categoryBody = z.object({
 const bookingsQuery = z.object({
   ...page,
   status: z.enum(['REQUESTED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'DISPUTED']).optional(),
+  q: z.string().trim().max(100).optional(),
+  /** Bookings where this person is the customer or the worker. */
+  userId: z.string().optional(),
 });
 const adminActionSchema = z.enum([BookingAction.CANCEL, BookingAction.RESOLVE_COMPLETED, BookingAction.RESOLVE_CANCELLED]);
 // ACTIVE = everything still needing staff: open, investigating or escalated.
@@ -322,7 +325,14 @@ export class AdminController {
 
   @Get('bookings')
   async listBookings(@Query(zod(bookingsQuery)) q: z.infer<typeof bookingsQuery>) {
-    const where = q.status ? { status: q.status } : {};
+    const text = { contains: q.q, mode: 'insensitive' as const };
+    const where: Prisma.BookingWhereInput = {
+      ...(q.status ? { status: q.status } : {}),
+      AND: [
+        q.userId ? { OR: [{ customerId: q.userId }, { worker: { userId: q.userId } }] } : {},
+        q.q ? { OR: [{ job: { title: text } }, { customer: { fullName: text } }, { worker: { user: { fullName: text } } }] } : {},
+      ],
+    };
     const [total, items] = await Promise.all([
       this.prisma.booking.count({ where }),
       this.prisma.booking.findMany({

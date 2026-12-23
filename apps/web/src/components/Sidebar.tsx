@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { Avatar } from './Avatar';
 import { Icon, type IconName } from './Icon';
 
 export interface NavItem {
@@ -21,9 +22,9 @@ export interface NavGroup {
 // Phones: a drawer that slides in. Tablets (md): a slim rail of icons. Desktop (lg): full width.
 // Text is therefore shown in the drawer and on desktop, and hidden only on the rail.
 const railHidden = 'md:max-lg:sr-only';
-const row = 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium md:max-lg:justify-center md:max-lg:px-0';
+const row = 'flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] font-medium md:max-lg:justify-center md:max-lg:px-0';
 
-export function Sidebar({ groups, user, logout }: { groups: NavGroup[]; user: { fullName: string; role: string }; logout: () => Promise<void> }) {
+export function Sidebar({ groups, user, logout }: { groups: NavGroup[]; user: { fullName: string; avatarUrl: string | null }; logout: () => Promise<void> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
@@ -101,7 +102,7 @@ export function Sidebar({ groups, user, logout }: { groups: NavGroup[]; user: { 
           </button>
         </div>
 
-        <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 py-3 md:max-lg:space-y-3">
+        <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto px-3 py-2 md:max-lg:space-y-3">
           {groups.map((group, i) => (
             <div key={group.title ?? i} className={i > 0 ? 'md:max-lg:border-t md:max-lg:border-rule md:max-lg:pt-3' : ''}>
               {group.title ? <p className={`px-3 pb-1 text-[13px] text-ink-muted ${railHidden}`}>{group.title}</p> : null}
@@ -136,19 +137,18 @@ export function Sidebar({ groups, user, logout }: { groups: NavGroup[]; user: { 
         </nav>
 
         <div className="border-t border-rule px-3 py-3">
-          <div className={`px-3 pb-2 ${railHidden}`}>
-            <p className="truncate font-semibold">{user.fullName}</p>
-            <p className="text-[13px] text-ink-muted">{user.role === 'ADMIN' ? 'Administrator' : 'Operations staff'}</p>
-          </div>
           <Link
-            href="/admin/password"
+            href="/admin/profile"
             onClick={() => setOpen(false)}
-            title="My password"
-            aria-current={isActive('/admin/password') ? 'page' : undefined}
-            className={`${row} ${isActive('/admin/password') ? 'bg-navy-700 text-white' : 'text-ink hover:bg-navy-50 hover:text-navy-700'}`}
+            title="My profile"
+            aria-current={isActive('/admin/profile') ? 'page' : undefined}
+            className={`mb-0.5 flex items-center gap-3 rounded-lg p-2 md:max-lg:justify-center ${isActive('/admin/profile') ? 'bg-navy-700 text-white' : 'hover:bg-navy-50'}`}
           >
-            <Icon name="password" />
-            <span className={railHidden}>My password</span>
+            <Avatar name={user.fullName} url={user.avatarUrl} />
+            <span className={`min-w-0 leading-tight ${railHidden}`}>
+              <span className="block truncate font-semibold">{user.fullName}</span>
+              <span className={`text-[13px] ${isActive('/admin/profile') ? 'text-navy-100' : 'text-ink-muted'}`}>My profile</span>
+            </span>
           </Link>
           <form action={logout}>
             <button type="submit" title="Log out" className={`w-full text-ink hover:bg-bad-soft hover:text-bad ${row}`}>
