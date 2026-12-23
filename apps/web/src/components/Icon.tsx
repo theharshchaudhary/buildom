@@ -11,6 +11,10 @@ const ICONS = {
   dispute: 'M12 4 2.500 20h19zM12 10v4M12 17v.01',
   hourglass: 'M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9',
   money: 'M3 6h18v12H3zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M6 9.500v.01M18 14.500v.01',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6 6 18',
+  password: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3M12 14.500v2',
+  logout: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4',
 } as const;
 
 export type IconName = keyof typeof ICONS;

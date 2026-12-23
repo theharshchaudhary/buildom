@@ -35,9 +35,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   ];
 
   return (
-    <div className="lg:flex">
+    <div className="md:flex">
       <Sidebar groups={groups} user={me} logout={logout} />
-      <main className="min-w-0 flex-1 px-5 py-8 lg:px-10">
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-5 md:px-7 md:py-8 lg:px-10">
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
     </div>
