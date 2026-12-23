@@ -17,7 +17,8 @@ import {
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (pathname === '/admin/login') return NextResponse.next();
+  // The login page and public pages show the logo too.
+  if (pathname === '/admin/login' || pathname.startsWith('/admin/media/brand/')) return NextResponse.next();
 
   const access = request.cookies.get(ACCESS_COOKIE)?.value;
   if (secondsLeft(access) > 30) return NextResponse.next();

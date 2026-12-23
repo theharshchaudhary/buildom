@@ -5,6 +5,7 @@ import { ActionForm, Submit } from '@/components/ActionForm';
 import { Empty, FilterTabs, PageHeader, Pagination, Pill, Sheet, btn, input } from '@/components/ui';
 import { api } from '@/lib/api';
 import { date, npr, phone } from '@/lib/format';
+import { getStaff } from '@/lib/staff';
 import type { Paged } from '@/lib/types';
 import { settleReferral } from './actions';
 
@@ -37,9 +38,9 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
   const status = REFERRAL_STATUSES.find((s) => s === sp.status);
   const page = Math.max(1, Number(sp.page) || 1);
   const pageSize = 25;
-  const [data, me] = await Promise.all([
+  const [data, { can }] = await Promise.all([
     api<Paged<Row> & { totals: { due: number; paid: number; joined: number } }>('GET', '/admin/referrals', { query: { status, page, pageSize } }),
-    api<{ role: string }>('GET', '/me'),
+    getStaff(),
   ]);
   const person = (p: Person) => (
     <Link href={`/admin/users/${p.id}`} className="font-semibold text-navy-700 hover:underline">
@@ -89,7 +90,7 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
                   {r.reward ? <span className="font-semibold tabular-nums">{npr(r.reward)}</span> : null}
                   <Pill tone={LABEL[r.status][1]}>{LABEL[r.status][0]}</Pill>
                 </div>
-                {me.role === 'ADMIN' && (r.status === 'JOINED' || (r.status === 'EARNED' && r.reward > 0)) ? (
+                {can('money.manage') && (r.status === 'JOINED' || (r.status === 'EARNED' && r.reward > 0)) ? (
                   <ActionForm action={settleReferral} className="flex w-full flex-wrap gap-2 sm:w-auto">
                     <input type="hidden" name="id" value={r.id} />
                     <input name="note" aria-label="Payment reference or reason" placeholder={r.status === 'EARNED' ? 'Reference or reason' : 'Reason'} className={`${input} w-52 flex-1`} />

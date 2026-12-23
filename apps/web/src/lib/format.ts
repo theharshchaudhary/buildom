@@ -40,3 +40,15 @@ const isoDay = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 
 export const today = () => isoDay.format(new Date());
 export const daysAgo = (n: number) => isoDay.format(new Date(Date.now() - n * 86_400_000));
 export const isDay = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+
+/** For a date and time box, in Nepal time: "2026-12-23T18:30". */
+export const localTime = (d: string | null | undefined) =>
+  d ? new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Kathmandu' }).format(new Date(d)).replace(' ', 'T') : '';
+
+/** Where something with a start and an end is right now. */
+export function runs(x: { active: boolean; startsAt: string | null; endsAt: string | null }): { label: string; tone: 'ok' | 'neutral' | 'warn' } {
+  if (!x.active) return { label: 'Off', tone: 'neutral' };
+  if (x.endsAt && new Date(x.endsAt).getTime() <= Date.now()) return { label: 'Ended', tone: 'neutral' };
+  if (x.startsAt && new Date(x.startsAt).getTime() > Date.now()) return { label: `Starts ${dateTime(x.startsAt)}`, tone: 'warn' };
+  return { label: x.endsAt ? `On until ${dateTime(x.endsAt)}` : 'On', tone: 'ok' };
+}

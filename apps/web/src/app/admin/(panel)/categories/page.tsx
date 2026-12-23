@@ -1,88 +1,65 @@
 import type { Metadata } from 'next';
 import { ActionForm, Submit } from '@/components/ActionForm';
-import { Field, PageHeader, Pill, Sheet, btn, input } from '@/components/ui';
+import { AppIcon, IconPicker } from '@/components/IconPicker';
+import { Both, EditRow, Mover, Tick } from '@/components/forms';
+import { PageHeader, Pill, Sheet, btn } from '@/components/ui';
 import { api } from '@/lib/api';
+import { getStaff } from '@/lib/staff';
 import type { CategoryRow } from '@/lib/types';
-import { createCategory, editCategory, toggleCategory } from './actions';
+import { createCategory, editCategory, moveCategory } from './actions';
 
 export const metadata: Metadata = { title: 'Services' };
 
 export default async function CategoriesPage() {
-  const [cats, me] = await Promise.all([api<CategoryRow[]>('GET', '/admin/categories'), api<{ role: string }>('GET', '/me')]);
-  const canEdit = me.role === 'ADMIN';
-  const shown = cats.filter((c) => c.active).length;
+  const [cats, { can }] = await Promise.all([api<CategoryRow[]>('GET', '/admin/categories'), getStaff()]);
+  const canEdit = can('lists');
 
   return (
     <>
-      <PageHeader
-        title="Services"
-        description={`${shown} of ${cats.length} services are shown in the apps. Hidden ones are kept ready for expansion. Only administrators can change these.`}
-      />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
+      <PageHeader title="Services" description={`What customers can book, in the order they see it. ${cats.filter((c) => c.active).length} of ${cats.length} are shown in the apps.`} />
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[2fr_1fr]">
         <Sheet>
           <ul className="divide-y divide-rule">
-            {cats.map((c) => (
-              <li key={c.id}>
-                <details className="group">
-                  <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3 text-[15px] hover:bg-concrete/40 [&::-webkit-details-marker]:hidden">
-                    <span className={`min-w-0 flex-1 font-semibold ${c.active ? '' : 'text-ink-muted'}`}>
-                      {c.nameEn}
-                      <span lang="ne" className="block font-normal text-ink-muted sm:ml-3 sm:inline">
-                        {c.nameNe}
-                      </span>
-                    </span>
-                    {c.active ? <Pill tone="ok">Shown</Pill> : <Pill>Hidden</Pill>}
-                    {canEdit ? <span className="w-10 text-right text-[14px] font-semibold text-navy-700 group-open:hidden">Edit</span> : null}
-                    {canEdit ? <span className="hidden w-10 text-right text-[14px] font-semibold text-navy-700 group-open:inline">Close</span> : null}
-                  </summary>
+            {cats.map((c, i) => {
+              const row = (
+                <>
+                  <AppIcon name={c.icon} className={`size-6 ${c.active ? 'text-navy-700' : 'text-ink-subtle'}`} />
+                  <span className={`font-semibold ${c.active ? '' : 'text-ink-muted'}`}>{c.nameEn}</span>
+                  <span lang="ne" className="text-ink-muted">
+                    {c.nameNe}
+                  </span>
+                  {c.active ? null : <Pill>Hidden</Pill>}
+                </>
+              );
+              return (
+                <li key={c.id}>
                   {canEdit ? (
-                    <div className="space-y-4 border-t border-rule bg-concrete/40 p-5">
-                      <ActionForm action={editCategory} className="grid gap-4 sm:grid-cols-2">
+                    <EditRow before={<Mover action={moveCategory} id={c.id} first={i === 0} last={i === cats.length - 1} what={c.nameEn} />} summary={row}>
+                      <ActionForm action={editCategory} className="space-y-4">
                         <input type="hidden" name="id" value={c.id} />
-                        <Field label="Name in English">
-                          <input name="nameEn" defaultValue={c.nameEn} required minLength={2} className={input} />
-                        </Field>
-                        <Field label="Name in Nepali">
-                          <input name="nameNe" defaultValue={c.nameNe} required lang="ne" className={input} />
-                        </Field>
-                        <Field label="Icon">
-                          <input name="icon" defaultValue={c.icon} required className={input} />
-                        </Field>
-                        <Field label="Position in the list" hint="Lower numbers come first.">
-                          <input name="sortOrder" type="number" defaultValue={c.sortOrder} required className={input} />
-                        </Field>
-                        <span>
-                          <Submit className={btn.primary}>Save service</Submit>
-                        </span>
+                        <Both name="name" label="Name" en={c.nameEn} ne={c.nameNe} max={80} />
+                        <IconPicker value={c.icon} />
+                        <Tick name="active" label="Show in the apps" hint="Hidden services keep their workers and past jobs." checked={c.active} />
+                        <Submit className={btn.primary}>Save service</Submit>
                       </ActionForm>
-                      <ActionForm action={toggleCategory}>
-                        <input type="hidden" name="id" value={c.id} />
-                        <input type="hidden" name="active" value={String(!c.active)} />
-                        <Submit className={btn.secondary}>{c.active ? 'Hide from the apps' : 'Show in the apps'}</Submit>
-                      </ActionForm>
-                    </div>
-                  ) : null}
-                </details>
-              </li>
-            ))}
+                    </EditRow>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-3 px-5 py-3 text-[15px]">{row}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </Sheet>
 
         {canEdit ? (
-        <Sheet title="Add a service" className="self-start">
-          <ActionForm action={createCategory} className="space-y-4 p-5">
-            <Field label="Name in English">
-              <input name="nameEn" className={input} placeholder="e.g. Waterproofing" required />
-            </Field>
-            <Field label="Name in Nepali">
-              <input name="nameNe" className={input} placeholder="e.g. वाटरप्रुफिङ" lang="ne" required />
-            </Field>
-            <Field label="Icon" hint="An Ionicons name, as used in the mobile app.">
-              <input name="icon" className={input} defaultValue="construct-outline" />
-            </Field>
-            <Submit className={`${btn.primary} w-full`}>Add service</Submit>
-          </ActionForm>
-        </Sheet>
+          <Sheet title="Add a service">
+            <ActionForm action={createCategory} clear className="space-y-4 p-5">
+              <Both name="name" label="Name" max={80} placeholders={['e.g. Waterproofing', 'e.g. वाटरप्रुफिङ']} />
+              <IconPicker />
+              <Submit className={`${btn.primary} w-full`}>Add service</Submit>
+            </ActionForm>
+          </Sheet>
         ) : null}
       </div>
     </>

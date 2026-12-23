@@ -1,17 +1,26 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/components/ActionForm';
 import { api, describeError } from '@/lib/api';
+import { change, text } from '@/lib/form';
 
-export async function collectCommission(_: ActionResult, form: FormData): Promise<ActionResult> {
-  const reference = String(form.get('reference') ?? '').trim();
-  const who = `${form.get('kind') === 'shop' ? 'shops/' : ''}${String(form.get('id'))}`;
-  try {
-    await api('POST', `/admin/commission/${who}/collect`, { body: { amount: Number(form.get('amount')), reference: reference || undefined } });
-  } catch (e) {
-    return { error: describeError(e) };
+export async function settle(_: ActionResult, form: FormData): Promise<ActionResult> {
+  const who = `${text(form, 'kind') === 'shop' ? 'shops/' : ''}${text(form, 'id')}`;
+  return change('Recorded.', () => api('POST', `/admin/commission/${who}/collect`, { body: { amount: Number(form.get('amount')), reference: text(form, 'reference') || undefined } }));
+}
+
+export async function settleOnline(_: ActionResult, form: FormData): Promise<ActionResult> {
+  const id = text(form, 'id');
+  const what = text(form, 'do');
+  if (what === 'check') {
+    try {
+      const { status } = await api<{ status: string }>('POST', `/admin/online-payments/${id}/check`);
+      if (status === 'STARTED') return { ok: 'The provider says it is still not paid.' };
+      return change(status === 'PAID' ? 'The provider confirms it was paid.' : 'The provider says it did not go through.', async () => {});
+    } catch (e) {
+      return { error: describeError(e) };
+    }
   }
-  revalidatePath('/admin/payments');
-  return { ok: 'Marked as paid.' };
+  if (what !== 'refunded' && what !== 'released') return { error: 'Unknown action.' };
+  return change(what === 'refunded' ? 'Refund recorded.' : 'Recorded as paid to them.', () => api('POST', `/admin/online-payments/${id}/${what}`, { body: { reference: text(form, 'reference') || undefined } }));
 }

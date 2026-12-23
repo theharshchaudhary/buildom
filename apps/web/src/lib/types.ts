@@ -1,4 +1,4 @@
-import type { BookingAction, BookingStatus, ComplaintStatus, ComplaintType, OrderStatus, ProductCategory, ShopStatus } from '@buildom/shared';
+import type { BookingAction, BookingStatus, ComplaintStatus, ComplaintType, OnlineStatus, OrderStatus, ShopStatus } from '@buildom/shared';
 
 /** Admin API response shapes (apps/api/src/admin/admin.controller.ts). */
 
@@ -10,17 +10,19 @@ export interface Stats {
   bookings: Partial<Record<BookingStatus, number>>;
   activeBookings: number;
   openComplaints: number;
-  completedBookingValue: number;
-  averageBookingValue: number;
+  /** null when this person's role does not include money. */
+  completedBookingValue: number | null;
+  averageBookingValue: number | null;
   activeCategories: number;
   pendingShops: number;
   referralsToPay: number;
+  refundsDue: number;
 }
 
 /** Nepal-time days, oldest first, and this week against the one before. */
 export interface Trends {
   days: { date: string; bookings: number }[];
-  week: Record<'bookings' | 'customers' | 'completedValue', { now: number; before: number }>;
+  week: Record<'bookings' | 'customers', { now: number; before: number }> & { completedValue: { now: number; before: number } | null };
 }
 
 export type JobStatus = 'OPEN' | 'BOOKED' | 'CLOSED' | 'CANCELLED';
@@ -177,7 +179,10 @@ export interface BookingDetail {
   emergencyFee: number;
   commissionAmount: number;
   commissionPaidAt: string | null;
-  payments: { id: string; amount: number; method: string; reference: string | null; status: PaymentStatus; createdAt: string }[];
+  discount: number;
+  planStatus: string | null;
+  milestones: { id: string; title: string; amount: number; doneAt: string | null; paid: number }[];
+  payments: { id: string; amount: number; method: string; reference: string | null; status: PaymentStatus; createdAt: string; online: boolean; milestoneId: string | null; refund: 'DUE' | 'DONE' | null }[];
   job: { id: string; title: string; description: string; addressText: string | null; category: { nameEn: string; nameNe: string } };
   customer: { id: string; fullName: string; phone: string | null };
   worker: { id: string; userId: string; verificationLevel: number; ratingAvg: number; user: { fullName: string; phone: string | null } };
@@ -224,7 +229,7 @@ export interface ShopDetail extends Omit<ShopRow, '_count'> {
   statusNote: string | null;
   createdAt: string;
   _count: { orders: number };
-  products: { id: string; name: string; description: string | null; category: ProductCategory; unit: string; price: number; inStock: boolean; hidden: boolean; imageUrl: string | null }[];
+  products: { id: string; name: string; description: string | null; category: string; unit: string; price: number; inStock: boolean; hidden: boolean; imageUrl: string | null }[];
 }
 export interface OrderRow {
   id: string;
@@ -241,6 +246,9 @@ export interface OrderDetail extends Omit<OrderRow, 'items' | 'buyer' | 'shop'> 
   addressText: string | null;
   note: string | null;
   deliveryFee: number;
+  discount: number;
+  refundDue: number | boolean;
+  online: { id: string; gateway: string; amount: number; status: OnlineStatus; reference: string | null; createdAt: string }[];
   acceptedAt: string | null;
   deliveredAt: string | null;
   paidMethod: string | null;

@@ -1,30 +1,40 @@
-import { SETTINGS, SETTING_KEYS, type SettingDefinition, type SettingGroup, type SettingValues } from '@buildom/shared';
+import { SETTINGS, SETTING_KEYS, type SettingDefinition, type SettingValues } from '@buildom/shared';
 import type { Metadata } from 'next';
 import { ActionForm, Submit } from '@/components/ActionForm';
 import { Banner, PageHeader, Sheet, btn, input } from '@/components/ui';
 import { api } from '@/lib/api';
+import { getStaff } from '@/lib/staff';
 import { saveSettings } from './actions';
 
 export const metadata: Metadata = { title: 'Rules' };
 
-const GROUPS: SettingGroup[] = ['Accounts', 'Bookings', 'Quotes', 'Pricing', 'Invitations', 'Verification'];
+// From the settings themselves, so a new group can't be forgotten here.
+const GROUPS = [...new Set(SETTING_KEYS.map((k) => SETTINGS[k].group))];
 
 export default async function SettingsPage() {
-  const [values, me] = await Promise.all([api<SettingValues>('GET', '/admin/settings'), api<{ role: string }>('GET', '/me')]);
-  const canEdit = me.role === 'ADMIN';
+  const [values, { can }] = await Promise.all([api<SettingValues>('GET', '/admin/settings'), getStaff()]);
+  const canEdit = can('rules');
 
   return (
     <>
       <PageHeader title="Rules" description="How Buildom works for everyone. Changes apply within 30 seconds and are kept in the audit log." />
       {!canEdit ? (
         <div className="mb-4">
-          <Banner tone="info">Only administrators can change these.</Banner>
+          <Banner tone="info">Your role can look at these but not change them.</Banner>
         </div>
       ) : null}
+      <nav aria-label="Jump to" className="mb-4 flex flex-wrap gap-1.5">
+        {GROUPS.map((g) => (
+          <a key={g} href={`#${g}`} className="rounded-full border border-rule bg-white px-3.5 py-1 text-[14px] font-medium text-ink-muted hover:text-navy-700">
+            {g}
+          </a>
+        ))}
+      </nav>
       <ActionForm action={saveSettings} className="space-y-6">
         <fieldset disabled={!canEdit} className="space-y-6">
           {GROUPS.map((group) => (
-            <Sheet key={group} title={group}>
+            <div key={group} id={group} className="scroll-mt-20">
+            <Sheet title={group}>
               <div className="divide-y divide-rule">
                 {SETTING_KEYS.filter((k) => SETTINGS[k].group === group).map((key) => {
                   const def: SettingDefinition = SETTINGS[key];
@@ -60,8 +70,13 @@ export default async function SettingsPage() {
                 })}
               </div>
             </Sheet>
+            </div>
           ))}
-          {canEdit ? <Submit className={btn.primary}>Save rules</Submit> : null}
+          {canEdit ? (
+            <div className="sticky bottom-0 -mx-1 border-t border-rule bg-concrete/95 px-1 py-3">
+              <Submit className={btn.primary}>Save rules</Submit>
+            </div>
+          ) : null}
         </fieldset>
       </ActionForm>
     </>

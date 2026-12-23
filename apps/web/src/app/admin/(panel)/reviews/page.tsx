@@ -4,6 +4,7 @@ import { ActionForm, Submit } from '@/components/ActionForm';
 import { Empty, FilterTabs, PageHeader, Pagination, Pill, Sheet, btn, input } from '@/components/ui';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/format';
+import { getStaff } from '@/lib/staff';
 import type { Paged } from '@/lib/types';
 import { setReviewHidden } from './actions';
 
@@ -47,7 +48,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
   const href = (o: { shops?: boolean; show?: string; page?: number }) => `/admin/reviews?of=${(o.shops ?? shops) ? 'shops' : 'workers'}&show=${o.show ?? show}${o.page ? `&page=${o.page}` : ''}`;
   const page = Math.max(1, Number(sp.page) || 1);
   const pageSize = 20;
-  const [data, me] = await Promise.all([load(shops, { show, page, pageSize }), api<{ role: string }>('GET', '/me')]);
+  const [data, { can }] = await Promise.all([load(shops, { show, page, pageSize }), getStaff()]);
   return (
     <>
       <PageHeader title="Reviews" description="Only people with a completed booking or a delivered order can leave one. Hiding a fake or abusive review also takes it out of the rating." />
@@ -88,7 +89,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
                     , {ago(r.createdAt)}
                   </p>
                 </div>
-                {me.role === 'ADMIN' ? (
+                {can('reviews') ? (
                   <ActionForm action={setReviewHidden} className="flex flex-wrap gap-2 border-t border-rule px-5 py-3">
                     <input type="hidden" name="id" value={r.id} />
                     <input type="hidden" name="of" value={shops ? 'shop-reviews' : 'reviews'} />

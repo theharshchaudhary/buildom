@@ -1,4 +1,4 @@
-import type { BookingStatus, ComplaintStatus, OrderStatus, ShopStatus } from '@buildom/shared';
+import type { BookingStatus, ComplaintStatus, OnlineStatus, OrderStatus, ShopStatus } from '@buildom/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { AccountStatus, JobStatus, PaymentStatus, VerificationStatus } from '@/lib/types';
@@ -178,7 +178,28 @@ const paymentMeta: Record<PaymentStatus, [string, Tone]> = {
   REJECTED: ['Worker says no', 'bad'],
 };
 export const PaymentPill = ({ status }: { status: PaymentStatus }) => <Pill tone={paymentMeta[status][1]}>{paymentMeta[status][0]}</Pill>;
-export const PAY_METHOD: Record<string, string> = { CASH: 'Cash', ESEWA: 'eSewa', KHALTI: 'Khalti', BANK: 'Bank transfer', OTHER: 'Other' };
+
+const onlineMeta: Record<OnlineStatus, [string, Tone]> = {
+  STARTED: ['Not finished', 'neutral'],
+  PAID: ['Paid', 'ok'],
+  FAILED: ['Failed', 'bad'],
+  REFUNDED: ['Refunded', 'navy'],
+};
+export const OnlinePill = ({ status }: { status: OnlineStatus }) => <Pill tone={onlineMeta[status][1]}>{onlineMeta[status][0]}</Pill>;
+
+/** A row of plain figures above a list. */
+export function Figures({ items }: { items: [string, string][] }) {
+  return (
+    <dl className={`mb-4 grid grid-cols-2 gap-3 sm:gap-4 ${items.length === 4 ? 'xl:grid-cols-4' : 'sm:grid-cols-3'}`}>
+      {items.map(([k, v]) => (
+        <div key={k} className="rounded-xl border border-rule bg-white p-4 shadow-sm sm:p-5">
+          <dt className="text-[15px] text-ink-muted">{k}</dt>
+          <dd className="mt-1 font-[family-name:var(--font-display)] text-[20px] font-semibold tabular-nums text-navy-900 sm:text-[24px]">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 const complaintTone: Record<ComplaintStatus, Tone> = {
   OPEN: 'hivis',

@@ -6,6 +6,7 @@ import { AccountPill, BookingPill, LevelPill, Sheet, ShopPill, VerificationPill,
 import { describeAction } from '@/lib/activity';
 import { ApiError, api } from '@/lib/api';
 import { date, dateTime, npr, phone } from '@/lib/format';
+import { getStaff } from '@/lib/staff';
 import type { BookingRow, Paged, UserDetail } from '@/lib/types';
 import { givePassword, setAccountStatus } from '../actions';
 
@@ -24,9 +25,9 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
   }
   const w = u.workerProfile;
   const isStaff = u.role === 'ADMIN' || u.role === 'OPS';
-  const [me, bookings] = await Promise.all([
-    api<{ role: string }>('GET', '/me'),
-    isStaff ? null : api<Paged<BookingRow>>('GET', '/admin/bookings', { query: { userId: id, pageSize: 8 } }),
+  const { can } = await getStaff();
+  const [bookings] = await Promise.all([
+    isStaff || !can('work.view') ? null : api<Paged<BookingRow>>('GET', '/admin/bookings', { query: { userId: id, pageSize: 8 } }),
   ]);
 
   return (
@@ -164,7 +165,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         </div>
 
         <div className="space-y-6">
-          {!isStaff && me.role === 'ADMIN' ? (
+          {!isStaff && can('people.manage') ? (
             <Sheet title="Account status">
               <ActionForm action={setAccountStatus} className="space-y-3 p-5">
                 <input type="hidden" name="userId" value={u.id} />
@@ -196,7 +197,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             </Sheet>
           ) : null}
 
-          {!isStaff && me.role === 'ADMIN' ? (
+          {!isStaff && can('people.manage') ? (
             <Sheet title="Forgotten password">
               <ActionForm action={givePassword} className="space-y-3 p-5">
                 <input type="hidden" name="userId" value={u.id} />

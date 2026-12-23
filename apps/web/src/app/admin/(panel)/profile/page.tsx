@@ -3,23 +3,14 @@ import { ActionForm, Submit } from '@/components/ActionForm';
 import { Avatar } from '@/components/Avatar';
 import { PhotoUpload } from '@/components/PhotoUpload';
 import { Field, PageHeader, Sheet, btn, input } from '@/components/ui';
-import { api } from '@/lib/api';
 import { date, phone } from '@/lib/format';
+import { getStaff } from '@/lib/staff';
 import { changePassword, saveProfile } from './actions';
 
 export const metadata: Metadata = { title: 'My profile' };
 
-interface Me {
-  fullName: string;
-  phone: string;
-  email: string | null;
-  role: string;
-  avatarUrl: string | null;
-  createdAt: string;
-}
-
 export default async function ProfilePage() {
-  const me = await api<Me>('GET', '/me');
+  const { me, isAdmin } = await getStaff();
   return (
     <>
       <PageHeader title="My profile" description="How you appear to other staff, and how you log in." />
@@ -28,7 +19,7 @@ export default async function ProfilePage() {
           <div className="flex flex-col items-center gap-1 px-5 py-8 text-center">
             <Avatar name={me.fullName} url={me.avatarUrl} className="size-28 text-[32px]" />
             <h2 className="mt-3 text-[20px] font-semibold">{me.fullName}</h2>
-            <p className="text-ink-muted">{me.role === 'ADMIN' ? 'Administrator' : 'Operations staff'}</p>
+            <p className="text-ink-muted">{isAdmin ? 'Administrator' : (me.staffRole ?? 'Staff')}</p>
             <PhotoUpload hasPhoto={!!me.avatarUrl} />
           </div>
           <dl className="divide-y divide-rule border-t border-rule text-[15px]">
@@ -59,7 +50,7 @@ export default async function ProfilePage() {
             </ActionForm>
           </Sheet>
           <Sheet title="Password">
-            <ActionForm action={changePassword} className="space-y-4 p-5">
+            <ActionForm action={changePassword} clear className="space-y-4 p-5">
               <Field label="Current password">
                 <input name="currentPassword" type="password" autoComplete="current-password" required className={input} />
               </Field>

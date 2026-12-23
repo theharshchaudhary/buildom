@@ -1,4 +1,3 @@
-import { translate } from '@buildom/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -6,6 +5,7 @@ import { ActionForm, Submit } from '@/components/ActionForm';
 import { Empty, Pill, Sheet, ShopPill, btn, input } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { date, npr, phone } from '@/lib/format';
+import { listNames } from '@/lib/staff';
 import type { ShopDetail } from '@/lib/types';
 import { decideShop, setProductHidden } from '../actions';
 
@@ -13,6 +13,7 @@ export const metadata: Metadata = { title: 'Shop' };
 
 export default async function ShopPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const nameOf = await listNames();
   let s: ShopDetail;
   try {
     s = await api<ShopDetail>('GET', `/admin/shops/${id}`);
@@ -48,7 +49,7 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
                     <span className="min-w-40 flex-1">
                       <span className="font-semibold">{p.name}</span>
                       <span className="block text-[14px] text-ink-muted">
-                        {translate('en', `shop.category.${p.category}`)}, {npr(p.price)} per {p.unit}
+                        {nameOf('MATERIAL', p.category)}, {npr(p.price)} per {p.unit}
                         {p.inStock ? '' : ', out of stock'}
                       </span>
                       {p.description ? <span className="block text-[14px] text-ink-muted">{p.description}</span> : null}

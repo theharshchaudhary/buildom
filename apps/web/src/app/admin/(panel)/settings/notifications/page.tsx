@@ -1,7 +1,7 @@
 import { CHANNELS, CHANNEL_DEFS, UPDATE_GROUPS, UPDATE_GROUP_KEYS, type Channel, type ChannelRoutes } from '@buildom/shared';
 import type { Metadata } from 'next';
 import { ActionForm, Submit } from '@/components/ActionForm';
-import { Banner, Empty, FilterTabs, PageHeader, Pagination, Pill, Sheet, btn, td, th } from '@/components/ui';
+import { Empty, FilterTabs, PageHeader, Pagination, Pill, Sheet, btn, td, th } from '@/components/ui';
 import { api } from '@/lib/api';
 import { dateTime } from '@/lib/format';
 import type { Paged } from '@/lib/types';
@@ -25,15 +25,6 @@ const what = (event: string) => (event === 'code' ? 'Code' : event === 'test' ? 
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ failed?: string; page?: string }> }) {
   const header = <PageHeader title="Notifications" description="Everyone always gets updates inside the app. Here you choose what also goes out by push, SMS and email, and enter the accounts used to send them." />;
-  const me = await api<{ role: string }>('GET', '/me');
-  if (me.role !== 'ADMIN') {
-    return (
-      <>
-        {header}
-        <Banner tone="info">Only administrators can open these settings.</Banner>
-      </>
-    );
-  }
   const sp = await searchParams;
   const failed = sp.failed === '1' ? '1' : undefined;
   const page = Math.max(1, Number(sp.page) || 1);

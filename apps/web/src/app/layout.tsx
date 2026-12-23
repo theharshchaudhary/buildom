@@ -8,7 +8,7 @@ const poppins = Poppins({ subsets: ['latin'], weight: ['500', '600', '700'], var
 const mukta = Mukta({ subsets: ['latin', 'devanagari'], weight: ['400', '500', '600', '700'], variable: '--font-mukta' });
 
 export const metadata: Metadata = {
-  title: { default: 'Buildom Operations', template: '%s · Buildom Operations' },
+  title: 'Buildom',
   robots: { index: false, follow: false },
 };
 

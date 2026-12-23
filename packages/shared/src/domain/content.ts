@@ -144,3 +144,27 @@ export interface AppContent {
   gateways: { key: Gateway; label: string; test: boolean; minAmount: number }[];
   milestoneMinAmount: number;
 }
+
+export interface PageBlock {
+  kind: 'heading' | 'text' | 'bullet';
+  text: string;
+}
+/** How staff write a page: "# " starts a heading, "- " a bullet, and an empty line a new paragraph. */
+export function pageBlocks(body: string): PageBlock[] {
+  const out: PageBlock[] = [];
+  let open = false;
+  for (const raw of body.replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    const mark = /^(#{1,3}|[-*•])\s+(.+)$/.exec(line);
+    if (!line) open = false;
+    else if (mark) {
+      out.push({ kind: mark[1][0] === '#' ? 'heading' : 'bullet', text: mark[2] });
+      open = false;
+    } else if (open) out[out.length - 1].text += `\n${line}`;
+    else {
+      out.push({ kind: 'text', text: line });
+      open = true;
+    }
+  }
+  return out;
+}

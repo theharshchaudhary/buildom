@@ -7,7 +7,7 @@ import { api, describeError } from '@/lib/api';
 export async function addStaff(_: ActionResult, form: FormData): Promise<ActionResult> {
   const fullName = String(form.get('fullName') ?? '').trim();
   try {
-    const r = await api<{ temporaryPassword: string }>('POST', '/admin/staff', { body: { fullName, phone: form.get('phone'), role: form.get('role') } });
+    const r = await api<{ temporaryPassword: string }>('POST', '/admin/staff', { body: { fullName, phone: form.get('phone'), access: form.get('access') } });
     revalidatePath('/admin/staff');
     return { ok: `${fullName} can log in now. Temporary password: ${r.temporaryPassword}. Write it down, it will not be shown again.` };
   } catch (e) {
@@ -23,7 +23,7 @@ export async function manageStaff(_: ActionResult, form: FormData): Promise<Acti
       const r = await api<{ temporaryPassword: string }>('POST', `/admin/users/${id}/temporary-password`);
       return { ok: `New temporary password: ${r.temporaryPassword}. Write it down, it will not be shown again.` };
     }
-    if (what === 'ADMIN' || what === 'OPS') await api('PATCH', `/admin/staff/${id}`, { body: { role: what } });
+    if (what === 'ACCESS') await api('PATCH', `/admin/staff/${id}`, { body: { access: form.get('access') } });
     else if (what === 'SUSPENDED' || what === 'ACTIVE') {
       await api('POST', `/admin/users/${id}/status`, { body: { status: what, reason: what === 'ACTIVE' ? 'Staff access restored' : 'Staff access removed' } });
     } else return { error: 'Unknown action.' };

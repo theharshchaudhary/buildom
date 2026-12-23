@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Empty, PageHeader, Pagination, Pill, Sheet, btn, input, td, th } from '@/components/ui';
 import { api } from '@/lib/api';
 import { ago, npr } from '@/lib/format';
+import { listNames } from '@/lib/staff';
 import type { Paged } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Projects' };
@@ -10,7 +11,7 @@ export const metadata: Metadata = { title: 'Projects' };
 interface ProjectRow {
   id: string;
   name: string;
-  type: 'NEW_BUILD' | 'RENOVATION' | 'INTERIOR' | 'OTHER';
+  type: string;
   status: 'PLANNING' | 'ACTIVE' | 'DONE';
   addressText: string | null;
   areaSqft: number | null;
@@ -23,13 +24,13 @@ interface ProjectRow {
   stageCount: number;
   jobs: { id: string; title: string }[];
 }
-const TYPE = { NEW_BUILD: 'New house', RENOVATION: 'Renovation', INTERIOR: 'Interior', OTHER: 'Other' };
 const STATUS = { PLANNING: ['Planning', 'navy'], ACTIVE: ['Under way', 'hivis'], DONE: ['Finished', 'ok'] } as const;
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const pageSize = 25;
+  const nameOf = await listNames();
   const data = await api<Paged<ProjectRow>>('GET', '/admin/projects', { query: { q: sp.q, page, pageSize } });
   return (
     <>
@@ -62,7 +63,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                   <td className={td}>
                     <span className="font-semibold">{p.name}</span>
                     <span className="block text-[14px] text-ink-muted">
-                      {[TYPE[p.type], p.areaSqft ? `${p.areaSqft.toLocaleString('en-IN')} sq ft` : null, p.addressText].filter(Boolean).join(', ')}
+                      {[nameOf('PROJECT_TYPE', p.type), p.areaSqft ? `${p.areaSqft.toLocaleString('en-IN')} sq ft` : null, p.addressText].filter(Boolean).join(', ')}
                     </span>
                   </td>
                   <td className={td}>

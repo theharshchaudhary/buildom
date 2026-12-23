@@ -2,15 +2,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Messages, type Thread } from '@/components/Messages';
-import { OrderPill, PAY_METHOD, Pill, Sheet, td, th } from '@/components/ui';
+import { OnlinePill, OrderPill, Pill, Sheet, td, th } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { dateTime, npr, phone } from '@/lib/format';
+import { getStaff, listNames } from '@/lib/staff';
 import type { OrderDetail } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Material order' };
 
 export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ messages?: string }> }) {
   const { id } = await params;
+  const [nameOf, { can }] = await Promise.all([listNames(), getStaff()]);
   let o: OrderDetail;
   try {
     o = await api<OrderDetail>('GET', `/admin/orders/${id}`);
@@ -30,7 +32,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
     ['Ordered', dateTime(o.createdAt)],
     ['Accepted', dateTime(o.acceptedAt)],
     ['Delivered', dateTime(o.deliveredAt)],
-    ['Paid', o.paidAt ? `${dateTime(o.paidAt)}${o.paidMethod ? `, ${PAY_METHOD[o.paidMethod]}` : ''}` : 'Not yet'],
+    ['Paid', o.paidAt ? `${dateTime(o.paidAt)}${o.paidMethod ? `, ${nameOf('PAYMENT_METHOD', o.paidMethod)}` : ''}` : 'Not yet'],
     ['Buildom commission', o.commissionAmount ? `${npr(o.commissionAmount)}, ${o.commissionPaidAt ? 'paid' : 'not paid yet'}` : 'None'],
     ['Rating', o.review ? `${o.review.rating} out of 5${o.review.comment ? `. ${o.review.comment}` : ''}` : 'None'],
   ];
@@ -77,6 +79,14 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                   </td>
                   <td className={`${td} text-right tabular-nums`}>{npr(o.deliveryFee)}</td>
                 </tr>
+                {o.discount ? (
+                  <tr>
+                    <td className={td} colSpan={2}>
+                      Discount, paid by the business
+                    </td>
+                    <td className={`${td} text-right tabular-nums`}>−{npr(o.discount)}</td>
+                  </tr>
+                ) : null}
                 <tr className="font-semibold">
                   <td className="px-5 py-3" colSpan={2}>
                     Total
@@ -86,7 +96,27 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
               </tbody>
             </table>
           </Sheet>
-          <Messages thread={thread} href={`/admin/orders/${o.id}?messages=1`} between="the buyer and the shop" />
+          {o.online.length ? (
+            <Sheet title="Paid in the app">
+              <ul className="divide-y divide-rule">
+                {o.online.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-[15px]">
+                    <span>
+                      <span className="font-semibold tabular-nums">{npr(p.amount)}</span>{' '}
+                      <span className="text-ink-muted">{[nameOf('PAYMENT_METHOD', p.gateway), p.reference, dateTime(p.createdAt)].filter(Boolean).join(', ')}</span>
+                    </span>
+                    <OnlinePill status={p.status} />
+                  </li>
+                ))}
+              </ul>
+              {o.refundDue ? (
+                <p className="border-t border-rule px-5 py-3 text-[15px]">
+                  The buyer is owed a refund. <Link href="/admin/payments/online?show=refunds" className="font-semibold text-navy-700 hover:underline">See refunds to make</Link>
+                </p>
+              ) : null}
+            </Sheet>
+          ) : null}
+          {can('messages.read') ? <Messages thread={thread} href={`/admin/orders/${o.id}?messages=1`} between="the buyer and the shop" /> : null}
         </div>
         <Sheet title="Details" className="self-start">
           <dl className="divide-y divide-rule text-[15px]">

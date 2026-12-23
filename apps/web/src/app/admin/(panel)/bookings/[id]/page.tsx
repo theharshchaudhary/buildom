@@ -3,9 +3,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, Submit } from '@/components/ActionForm';
 import { Messages, type Thread } from '@/components/Messages';
-import { BookingPill, LevelPill, PAY_METHOD, PaymentPill, Pill, Sheet, bookingStatusLabel, btn, textarea } from '@/components/ui';
+import { BookingPill, LevelPill, PaymentPill, Pill, Sheet, bookingStatusLabel, btn, textarea } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { dateTime, npr, phone } from '@/lib/format';
+import { getStaff, listNames } from '@/lib/staff';
 import type { BookingDetail } from '@/lib/types';
 import { bookingAction } from '../actions';
 
@@ -37,6 +38,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const { id } = await params;
   // Reading private messages is logged, so staff open them on purpose.
   const thread = (await searchParams).messages ? await api<Thread>('GET', `/bookings/${id}/messages`) : null;
+  const [nameOf, { can }] = await Promise.all([listNames(), getStaff()]);
   let b: BookingDetail;
   try {
     b = await api<BookingDetail>('GET', `/admin/bookings/${id}`);
@@ -44,7 +46,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   }
-  const actions = b.availableActions.filter((a) => a in ACTION_LABEL);
+  const actions = can('work.act') ? b.availableActions.filter((a) => a in ACTION_LABEL) : [];
 
   return (
     <>
@@ -81,6 +83,14 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
                   {npr(b.agreedAmount)}
                   {b.emergencyFee ? ` (includes ${npr(b.emergencyFee)} emergency charge)` : ''}
                 </dd>
+                {b.discount ? (
+                  <>
+                    <dt className="text-ink-muted">Discount</dt>
+                    <dd className="tabular-nums">
+                      {npr(b.discount)}, paid by the business. The customer pays {npr((b.agreedAmount ?? 0) - b.discount)}.
+                    </dd>
+                  </>
+                ) : null}
                 <dt className="text-ink-muted">Charged</dt>
                 <dd>{b.pricingModel === 'HOURLY' ? `By the hour, ${b.hours} hours` : PAY_LABEL[b.pricingModel]}</dd>
                 <dt className="text-ink-muted">Review</dt>
@@ -88,6 +98,25 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
               </dl>
             </div>
           </Sheet>
+
+          {b.milestones.length ? (
+            <Sheet title="Paid in stages" aside={<Pill tone={b.planStatus === 'ACCEPTED' ? 'ok' : 'warn'}>{b.planStatus === 'ACCEPTED' ? 'Agreed' : b.planStatus === 'DECLINED' ? 'Turned down' : 'Waiting for the customer'}</Pill>}>
+              <ol className="divide-y divide-rule">
+                {b.milestones.map((m, i) => (
+                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-[15px]">
+                    <span>
+                      {i + 1}. {m.title}
+                      <span className="block text-[14px] text-ink-muted">
+                        {npr(m.amount)}
+                        {m.doneAt ? `, finished ${dateTime(m.doneAt)}` : ''}
+                      </span>
+                    </span>
+                    <Pill tone={m.paid >= m.amount ? 'ok' : m.doneAt ? 'warn' : 'neutral'}>{m.paid >= m.amount ? 'Paid' : m.doneAt ? 'Waiting for payment' : 'Not finished'}</Pill>
+                  </li>
+                ))}
+              </ol>
+            </Sheet>
+          ) : null}
 
           <Sheet title="Payments">
             {b.payments.length === 0 ? (
@@ -99,10 +128,10 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
                     <span>
                       <span className="font-semibold tabular-nums">{npr(p.amount)}</span>{' '}
                       <span className="text-ink-muted">
-                        {[PAY_METHOD[p.method], p.reference, dateTime(p.createdAt)].filter(Boolean).join(', ')}
+                        {[nameOf('PAYMENT_METHOD', p.method) + (p.online ? ' in the app' : ''), b.milestones.find((m) => m.id === p.milestoneId)?.title, p.reference, dateTime(p.createdAt)].filter(Boolean).join(', ')}
                       </span>
                     </span>
-                    <PaymentPill status={p.status} />
+                    {p.refund ? <Pill tone={p.refund === 'DUE' ? 'hivis' : 'neutral'}>{p.refund === 'DUE' ? 'Refund to make' : 'Refunded'}</Pill> : <PaymentPill status={p.status} />}
                   </li>
                 ))}
               </ul>
@@ -136,14 +165,14 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         </div>
 
         <div className="space-y-6">
-          <Messages thread={thread} href={`/admin/bookings/${b.id}?messages=1`} between="the customer and worker" />
+          {can('messages.read') ? <Messages thread={thread} href={`/admin/bookings/${b.id}?messages=1`} between="the customer and worker" /> : null}
           {actions.length ? (
             <Sheet title={b.status === 'DISPUTED' ? 'Settle the dispute' : 'Staff actions'}>
               <ActionForm action={bookingAction} className="space-y-3 p-5">
                 <input type="hidden" name="bookingId" value={b.id} />
                 {b.status === 'DISPUTED' ? (
                   <p className="text-[14px] text-ink-muted">
-                    Check the complaint and talk to both sides first. Any refund or payment adjustment is handled outside the app for now.
+                    Check the complaint and talk to both sides first. If the customer paid in the app and you cancel, the refund shows up under In-app payments.
                   </p>
                 ) : null}
                 <label className="block">
