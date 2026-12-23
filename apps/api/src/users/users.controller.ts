@@ -46,13 +46,16 @@ export class UsersController {
         locale: true,
         avatarKey: true,
         createdAt: true,
+        staffRole: { select: { name: true, permissions: true } },
         workerProfile: {
           select: { id: true, verificationLevel: true, verificationStatus: true, isAvailable: true },
         },
       },
     });
-    const { avatarKey, ...rest } = user;
-    return { ...rest, avatarUrl: this.storage.publicUrl(avatarKey) };
+    const { avatarKey, staffRole, ...rest } = user;
+    // What the admin panel shows. Every route checks again.
+    const staff = u.role === 'OPS' ? { staffRole: staffRole?.name ?? null, permissions: staffRole?.permissions ?? [] } : {};
+    return { ...rest, ...staff, avatarUrl: this.storage.publicUrl(avatarKey) };
   }
 
   @Patch()

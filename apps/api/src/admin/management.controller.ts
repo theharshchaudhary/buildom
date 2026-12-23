@@ -1,24 +1,30 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { phoneSchema } from '@buildom/shared';
+import { PERMISSION_KEYS, phoneSchema, type Permission } from '@buildom/shared';
 import * as bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
-import { CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
+import { Can, CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
 import { ActivityService, StorageService } from '../common/common.module';
 import { badRequest, conflict, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
 import { recomputeRating } from '../marketplace/bookings.service';
+import { assertMayManage } from './admin.controller';
 
 const page = {
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 };
 const paged = (p: { page: number; pageSize: number }) => ({ skip: (p.page - 1) * p.pageSize, take: p.pageSize });
-const staffRole = z.enum(['ADMIN', 'OPS']);
-const newStaff = z.object({ phone: phoneSchema, fullName: z.string().trim().min(2).max(100), role: staffRole });
+/** 'ADMIN', or the id of a staff role. */
+const accessBody = z.object({ access: z.string().min(1).max(40) });
+const newStaff = accessBody.extend({ phone: phoneSchema, fullName: z.string().trim().min(2).max(100) });
+const roleBody = z.object({
+  name: z.string().trim().min(2).max(40),
+  permissions: z.array(z.enum(PERMISSION_KEYS as [Permission, ...Permission[]])).transform((p) => [...new Set(p)]),
+});
 const jobsQuery = z.object({
   ...page,
   status: z.enum(['OPEN', 'BOOKED', 'CLOSED', 'CANCELLED']).optional(),
@@ -60,7 +66,7 @@ export class ManagementController {
       where: { role: { in: ['ADMIN', 'OPS'] } },
       orderBy: { createdAt: 'asc' },
       select: {
-        id: true, fullName: true, phone: true, email: true, role: true, status: true, avatarKey: true, createdAt: true,
+        id: true, fullName: true, phone: true, email: true, role: true, status: true, avatarKey: true, createdAt: true, staffRole: { select: { id: true, name: true } },
         refreshTokens: { orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
       },
     });
@@ -74,35 +80,88 @@ export class ManagementController {
   /** Creates a staff account. The temporary password is returned once and never stored in the clear. */
   @Roles('ADMIN')
   @Post('staff')
-  async addStaff(@CurrentUser() admin: AuthUser, @Body(zod(newStaff)) body: z.infer<typeof newStaff>) {
+  async addStaff(@CurrentUser() admin: AuthUser, @Body(zod(newStaff)) { access, ...body }: z.infer<typeof newStaff>) {
     if (await this.prisma.user.findUnique({ where: { phone: body.phone }, select: { id: true } })) {
       throw conflict('PHONE_TAKEN', 'errors.phoneTaken');
     }
+    const { data, name } = await this.access(access);
     const password = temporaryPassword();
     const user = await this.prisma.user.create({
-      data: { ...body, phoneVerifiedAt: new Date(), passwordHash: await bcrypt.hash(password, 12) },
+      data: { ...body, ...data, phoneVerifiedAt: new Date(), passwordHash: await bcrypt.hash(password, 12) },
     });
-    await this.activity.log(admin.id, 'staff.added', 'User', user.id, { role: body.role });
+    await this.activity.log(admin.id, 'staff.added', 'User', user.id, { role: name });
     return { id: user.id, temporaryPassword: password };
   }
 
   @Roles('ADMIN')
   @Patch('staff/:id')
-  async setStaffRole(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(z.object({ role: staffRole }))) body: { role: 'ADMIN' | 'OPS' }) {
+  async setAccess(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(accessBody)) body: z.infer<typeof accessBody>) {
     // Administrators can't demote themselves, so there is always at least one left.
     if (id === admin.id) throw badRequest('CANNOT_CHANGE_OWN_STATUS');
-    const { count } = await this.prisma.user.updateMany({ where: { id, role: { in: ['ADMIN', 'OPS'] } }, data: { role: body.role } });
+    const { data, name } = await this.access(body.access);
+    const { count } = await this.prisma.user.updateMany({ where: { id, role: { in: ['ADMIN', 'OPS'] } }, data });
     if (!count) throw notFound('Staff member');
-    await this.activity.log(admin.id, 'staff.role_changed', 'User', id, { role: body.role });
-    return { id, role: body.role };
+    await this.activity.log(admin.id, 'staff.role_changed', 'User', id, { role: name });
+    return { id, role: data.role };
+  }
+
+  private async access(access: string) {
+    if (access === 'ADMIN') return { data: { role: 'ADMIN' as const, staffRoleId: null }, name: 'Administrator' };
+    const role = await this.prisma.staffRole.findUnique({ where: { id: access } });
+    if (!role) throw badRequest('UNKNOWN_ROLE', 'common.somethingWrong', { access: 'Choose a role.' });
+    return { data: { role: 'OPS' as const, staffRoleId: role.id }, name: role.name };
+  }
+
+  // ---------- staff roles ----------
+
+  @Get('roles')
+  async roles() {
+    const rows = await this.prisma.staffRole.findMany({ orderBy: { createdAt: 'asc' }, include: { _count: { select: { users: true } } } });
+    return rows.map(({ _count, ...r }) => ({ ...r, members: _count.users }));
+  }
+
+  @Roles('ADMIN')
+  @Post('roles')
+  async addRole(@CurrentUser() admin: AuthUser, @Body(zod(roleBody)) body: z.infer<typeof roleBody>) {
+    await this.nameFree(body.name);
+    const role = await this.prisma.staffRole.create({ data: body });
+    await this.activity.log(admin.id, 'role.saved', 'StaffRole', role.id, { name: body.name, permissions: body.permissions });
+    return role;
+  }
+
+  @Roles('ADMIN')
+  @Put('roles/:id')
+  async saveRole(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(roleBody)) body: z.infer<typeof roleBody>) {
+    await this.nameFree(body.name, id);
+    const { count } = await this.prisma.staffRole.updateMany({ where: { id }, data: body });
+    if (!count) throw notFound('Role');
+    await this.activity.log(admin.id, 'role.saved', 'StaffRole', id, { name: body.name, permissions: body.permissions });
+    return { ok: true };
+  }
+
+  @Roles('ADMIN')
+  @Delete('roles/:id')
+  async removeRole(@CurrentUser() admin: AuthUser, @Param('id') id: string) {
+    const role = await this.prisma.staffRole.findUnique({ where: { id }, include: { _count: { select: { users: true } } } });
+    if (!role) throw notFound('Role');
+    // Otherwise its members would silently lose all access.
+    if (role._count.users) throw conflict('ROLE_IN_USE');
+    await this.prisma.staffRole.delete({ where: { id } });
+    await this.activity.log(admin.id, 'role.removed', 'StaffRole', id, { name: role.name });
+    return { ok: true };
+  }
+
+  private async nameFree(name: string, exceptId?: string) {
+    const other = await this.prisma.staffRole.findFirst({ where: { name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { id: true } });
+    if (other) throw badRequest('ROLE_EXISTS', 'common.somethingWrong', { name: 'Another role already has this name.' });
   }
 
   /** For people who forgot theirs. Signs them out everywhere. */
-  @Roles('ADMIN')
+  @Can('people.manage')
   @Post('users/:id/temporary-password')
   async issuePassword(@CurrentUser() admin: AuthUser, @Param('id') id: string) {
     if (id === admin.id) throw badRequest('CANNOT_CHANGE_OWN_STATUS');
-    if (!(await this.prisma.user.findUnique({ where: { id }, select: { id: true } }))) throw notFound('User');
+    await assertMayManage(this.prisma, admin, id);
     const password = temporaryPassword();
     await this.auth.setPassword(id, password);
     await this.activity.log(admin.id, 'user.temporary_password', 'User', id);
@@ -111,6 +170,7 @@ export class ManagementController {
 
   // ---------- jobs ----------
 
+  @Can('work.view')
   @Get('jobs')
   async jobs(@Query(zod(jobsQuery)) q: z.infer<typeof jobsQuery>) {
     const where: Prisma.JobWhereInput = {
@@ -136,6 +196,7 @@ export class ManagementController {
     return { total, items };
   }
 
+  @Can('work.view')
   @Get('jobs/:id')
   async job(@Param('id') id: string) {
     const job = await this.prisma.job.findUnique({
@@ -157,6 +218,7 @@ export class ManagementController {
 
   // ---------- reviews ----------
 
+  @Can('work.view', 'reviews')
   @Get('reviews')
   async reviews(@Query(zod(reviewsQuery)) q: z.infer<typeof reviewsQuery>) {
     const where: Prisma.ReviewWhereInput = q.show === 'low' ? { hidden: false, overall: { lt: 3 } } : { hidden: q.show === 'hidden' };
@@ -176,7 +238,7 @@ export class ManagementController {
     return { total, items };
   }
 
-  @Roles('ADMIN')
+  @Can('reviews')
   @Post('reviews/:id/show')
   async showReview(@CurrentUser() admin: AuthUser, @Param('id') id: string) {
     await this.prisma.$transaction(async (tx) => {
@@ -190,6 +252,7 @@ export class ManagementController {
   // ---------- reports ----------
 
   /** Bookings requested between two Nepal dates, inclusive. */
+  @Can('reports')
   @Get('reports/bookings')
   async report(@Query(zod(reportQuery)) q: z.infer<typeof reportQuery>) {
     const from = nepalMidnight(q.from);

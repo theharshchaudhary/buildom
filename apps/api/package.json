@@ -15,7 +15,8 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --test-concurrency=2 \"test/**/*.test.mjs\"",
-    "test:channels": "node --test test/channels.serial.mjs"
+    "test:channels": "node --test test/channels.serial.mjs",
+    "test:dynamic": "node --test test/dynamic.serial.mjs"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

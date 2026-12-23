@@ -20,12 +20,15 @@ import {
   type ProviderSearchInput,
   type WorkerProfileInput,
 } from '@buildom/shared';
+import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { CurrentUser, Public, Roles, type AuthUser } from '../common/auth.decorators';
 import { ActivityService, MAX_UPLOAD_BYTES, StorageService } from '../common/common.module';
 import { badRequest, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
+import { dueToWorker } from '../online/refunds';
+import { SettingsService } from '../settings/settings.service';
 import { WorkersService } from './workers.service';
 
 const MAX_PORTFOLIO_FILES = 6;
@@ -64,6 +67,7 @@ export class WorkerSelfController {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly activity: ActivityService,
+    private readonly settings: SettingsService,
   ) {}
 
   @Get('profile')
@@ -140,7 +144,7 @@ export class WorkerSelfController {
     return { status: 'PENDING' };
   }
 
-  // ---------- earnings (MVP: records only, no wallet) ----------
+  // ---------- earnings ----------
 
   @Get('earnings')
   async earnings(@CurrentUser() u: AuthUser) {
@@ -159,7 +163,19 @@ export class WorkerSelfController {
       },
     });
     const items = completed.map(({ payments, ...b }) => ({ ...b, paidAmount: payments.reduce((s, p) => s + p.amount, 0) }));
+    const hold = await this.settings.get('holdOnlineUntilDone');
+    const mine = { booking: { workerId: profile.id } };
+    const inApp = (where: Prisma.OnlinePaymentWhereInput) => this.prisma.onlinePayment.aggregate({ where, _sum: { amount: true } }).then((r) => r._sum.amount ?? 0);
+    const [ready, all, promos] = await Promise.all([
+      inApp({ AND: [dueToWorker(hold), mine] }),
+      inApp({ AND: [dueToWorker(false), mine] }),
+      this.prisma.promoUse.aggregate({ where: { voided: false, paidOutAt: null, booking: { workerId: profile.id, status: 'COMPLETED' } }, _sum: { amount: true } }),
+    ]);
     return {
+      /** What Buildom owes the worker now, before commission. */
+      payoutDue: ready + (promos._sum.amount ?? 0),
+      /** Paid in the app for work that is not finished. */
+      onHold: all - ready,
       totalEarnings: completed.reduce((s, b) => s + (b.agreedAmount ?? 0), 0),
       received: items.reduce((s, b) => s + b.paidAmount, 0),
       commissionDue: completed.reduce((s, b) => s + (b.commissionPaidAt ? 0 : b.commissionAmount), 0),

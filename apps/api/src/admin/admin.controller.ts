@@ -3,13 +3,14 @@ import type { Response } from 'express';
 import type { Prisma } from '@prisma/client';
 import { BookingAction, bookingActionSchema, ComplaintStatus } from '@buildom/shared';
 import { z } from 'zod';
-import { CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
+import { Can, CurrentUser, Roles, may, type AuthUser } from '../common/auth.decorators';
 import { ActivityService, NotificationsService } from '../common/common.module';
-import { badRequest, notFound } from '../common/errors';
+import { badRequest, forbidden, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
 import { BookingsService, recomputeRating } from '../marketplace/bookings.service';
 import { StorageService } from '../common/common.module';
+import { refundDue } from '../online/refunds';
 import { SettingsService } from '../settings/settings.service';
 
 const page = {
@@ -66,9 +67,16 @@ const complaintUpdate = z.object({
   assignedToId: z.string().optional().nullable(),
 });
 
+/** Only administrators act on other staff, or a role with people.manage could take over an administrator. */
+export async function assertMayManage(prisma: PrismaService, staff: AuthUser, targetId: string) {
+  const target = await prisma.user.findUnique({ where: { id: targetId }, select: { role: true } });
+  if (!target) throw notFound('User');
+  if (staff.role !== 'ADMIN' && (target.role === 'ADMIN' || target.role === 'OPS')) throw forbidden('NO_PERMISSION');
+}
+
 const paged = (p: { page: number; pageSize: number }) => ({ skip: (p.page - 1) * p.pageSize, take: p.pageSize });
 
-/** Admin dashboard API. ADMIN and OPS (verification staff) both get in; some actions are ADMIN-only. */
+/** Admin dashboard API. Staff get in; @Can says what their role needs for each part. */
 @Roles('ADMIN', 'OPS')
 @Controller('admin')
 export class AdminController {
@@ -84,9 +92,10 @@ export class AdminController {
   // ---------- overview (req. 8.1) ----------
 
   @Get('stats')
-  async stats() {
+  async stats(@CurrentUser() staff: AuthUser) {
+    const money = may(staff, 'money.view', 'reports');
     const c = this.prisma;
-    const [customers, workers, verifiedWorkers, pendingVerification, bookingsByStatus, openComplaints, completedValue, activeCategories, pendingShops, referralsToPay] =
+    const [customers, workers, verifiedWorkers, pendingVerification, bookingsByStatus, openComplaints, completedValue, activeCategories, pendingShops, referralsToPay, refundsDue] =
       await Promise.all([
         c.user.count({ where: { role: 'CUSTOMER' } }),
         c.user.count({ where: { role: 'WORKER' } }),
@@ -98,6 +107,7 @@ export class AdminController {
         c.serviceCategory.count({ where: { active: true } }),
         c.shop.count({ where: { status: 'PENDING' } }),
         c.referral.count({ where: { status: 'EARNED', reward: { gt: 0 } } }),
+        c.onlinePayment.count({ where: refundDue }),
       ]);
     const byStatus = Object.fromEntries(bookingsByStatus.map((b) => [b.status, b._count]));
     return {
@@ -108,17 +118,18 @@ export class AdminController {
       bookings: byStatus,
       activeBookings: (byStatus.REQUESTED ?? 0) + (byStatus.CONFIRMED ?? 0) + (byStatus.IN_PROGRESS ?? 0),
       openComplaints,
-      completedBookingValue: completedValue._sum.agreedAmount ?? 0,
-      averageBookingValue: Math.round(completedValue._avg.agreedAmount ?? 0),
+      completedBookingValue: money ? (completedValue._sum.agreedAmount ?? 0) : null,
+      averageBookingValue: money ? Math.round(completedValue._avg.agreedAmount ?? 0) : null,
       activeCategories,
       pendingShops,
       referralsToPay,
+      refundsDue,
     };
   }
 
   /** Bookings per day for two weeks, and this week's growth against the week before. Days are Nepal time. */
   @Get('trends')
-  async trends() {
+  async trends(@CurrentUser() staff: AuthUser) {
     const DAY = 86_400_000;
     const NEPAL_OFFSET = (5 * 60 + 45) * 60_000;
     const dayOf = (d: Date) => new Date(d.getTime() + NEPAL_OFFSET).toISOString().slice(0, 10);
@@ -146,13 +157,14 @@ export class AdminController {
       week: {
         bookings: split(bookings, (b) => b.createdAt),
         customers: split(customers, (u) => u.createdAt),
-        completedValue: split(completed, (b) => b.completedAt!, (b) => b.agreedAmount ?? 0),
+        completedValue: may(staff, 'money.view', 'reports') ? split(completed, (b) => b.completedAt!, (b) => b.agreedAmount ?? 0) : null,
       },
     };
   }
 
   // ---------- users (req. 8.2) ----------
 
+  @Can('people.view')
   @Get('users')
   async users(@Query(zod(usersQuery)) q: z.infer<typeof usersQuery>) {
     const where: Prisma.UserWhereInput = {
@@ -177,8 +189,9 @@ export class AdminController {
     return { total, items };
   }
 
+  @Can('people.view', 'verify')
   @Get('users/:id')
-  async user(@Param('id') id: string) {
+  async user(@CurrentUser() staff: AuthUser, @Param('id') id: string) {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: {
@@ -202,13 +215,16 @@ export class AdminController {
       take: 50,
       include: { actor: { select: { fullName: true, role: true } } },
     });
-    return { ...user, history };
+    // Identity documents are only for those who check them.
+    const workerProfile = user.workerProfile && !may(staff, 'verify') ? { ...user.workerProfile, documents: [] } : user.workerProfile;
+    return { ...user, workerProfile, history: may(staff, 'audit', 'people.view') ? history : [] };
   }
 
-  @Roles('ADMIN')
+  @Can('people.manage')
   @Post('users/:id/status')
   async setStatus(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(statusBody)) body: z.infer<typeof statusBody>) {
     if (id === admin.id) throw badRequest('CANNOT_CHANGE_OWN_STATUS');
+    await assertMayManage(this.prisma, admin, id);
     const user = await this.prisma.user.update({ where: { id }, data: { status: body.status } });
     if (body.status === 'SUSPENDED') {
       await this.prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
@@ -219,6 +235,7 @@ export class AdminController {
 
   // ---------- verification (req. 8.3) ----------
 
+  @Can('verify')
   @Get('verifications')
   async verificationQueue(@Query(zod(verificationQuery)) q: z.infer<typeof verificationQuery>) {
     const where = { verificationStatus: q.status };
@@ -239,6 +256,7 @@ export class AdminController {
   }
 
   /** Streams a private identity document. Every view is written to the audit log. */
+  @Can('verify')
   @Get('documents/:id/file')
   async documentFile(@CurrentUser() staff: AuthUser, @Param('id') id: string, @Res() res: Response) {
     const doc = await this.prisma.verificationDocument.findUnique({ where: { id } });
@@ -251,6 +269,7 @@ export class AdminController {
     res.send(buf);
   }
 
+  @Can('verify')
   @Post('documents/:id/review')
   async reviewDocument(@CurrentUser() staff: AuthUser, @Param('id') id: string, @Body(zod(docReviewBody)) body: z.infer<typeof docReviewBody>) {
     const doc = await this.prisma.verificationDocument.update({
@@ -262,6 +281,7 @@ export class AdminController {
   }
 
   /** Approve (with a level), reject, or ask for more information. Levels: 2 ID, 3 skill, 4 Buildom Trusted. */
+  @Can('verify')
   @Post('workers/:id/verification')
   async decide(@CurrentUser() staff: AuthUser, @Param('id') workerId: string, @Body(zod(verificationDecision)) body: z.infer<typeof verificationDecision>) {
     const w = await this.prisma.workerProfile.findUnique({ where: { id: workerId } });
@@ -310,7 +330,7 @@ export class AdminController {
     return this.prisma.serviceCategory.findMany({ orderBy: { sortOrder: 'asc' } });
   }
 
-  @Roles('ADMIN')
+  @Can('lists')
   @Post('categories')
   async createCategory(@CurrentUser() admin: AuthUser, @Body(zod(categoryBody)) body: z.infer<typeof categoryBody>) {
     const c = await this.prisma.serviceCategory.create({ data: body });
@@ -318,7 +338,7 @@ export class AdminController {
     return c;
   }
 
-  @Roles('ADMIN')
+  @Can('lists')
   @Patch('categories/:id')
   async updateCategory(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(categoryBody.partial())) body: Partial<z.infer<typeof categoryBody>>) {
     const c = await this.prisma.serviceCategory.update({ where: { id }, data: body });
@@ -328,6 +348,7 @@ export class AdminController {
 
   // ---------- bookings (req. 8.4) ----------
 
+  @Can('work.view')
   @Get('bookings')
   async listBookings(@Query(zod(bookingsQuery)) q: z.infer<typeof bookingsQuery>) {
     const text = { contains: q.q, mode: 'insensitive' as const };
@@ -354,12 +375,13 @@ export class AdminController {
     return { total, items };
   }
 
+  @Can('work.view')
   @Get('bookings/:id')
   booking(@CurrentUser() staff: AuthUser, @Param('id') id: string) {
     return this.bookings.get(id, staff);
   }
 
-  @Roles('ADMIN')
+  @Can('work.act')
   @Post('bookings/:id/actions/:action')
   bookingAction(
     @CurrentUser() admin: AuthUser,
@@ -372,6 +394,7 @@ export class AdminController {
 
   // ---------- complaints & disputes (req. 8.5) ----------
 
+  @Can('complaints')
   @Get('complaints')
   async complaints(@Query(zod(complaintsQuery)) q: z.infer<typeof complaintsQuery>) {
     const where: Prisma.ComplaintWhereInput =
@@ -395,6 +418,7 @@ export class AdminController {
     return { total, items };
   }
 
+  @Can('complaints')
   @Patch('complaints/:id')
   async updateComplaint(@CurrentUser() staff: AuthUser, @Param('id') id: string, @Body(zod(complaintUpdate)) body: z.infer<typeof complaintUpdate>) {
     const c = await this.prisma.complaint.update({ where: { id }, data: body });
@@ -405,7 +429,7 @@ export class AdminController {
 
   // ---------- fraud: hide fake reviews (req. 8.7) ----------
 
-  @Roles('ADMIN')
+  @Can('reviews')
   @Post('reviews/:id/hide')
   async hideReview(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(z.object({ reason: z.string().trim().min(3) }))) body: { reason: string }) {
     const review = await this.prisma.$transaction(async (tx) => {
@@ -417,6 +441,7 @@ export class AdminController {
     return { id: review.id, hidden: true };
   }
 
+  @Can('audit')
   @Get('activity')
   activityLog(@Query(zod(z.object(page))) q: { page: number; pageSize: number }) {
     return this.prisma.activityLog.findMany({

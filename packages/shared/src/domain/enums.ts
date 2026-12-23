@@ -64,20 +64,8 @@ export type DocumentType = (typeof DocumentType)[keyof typeof DocumentType];
 export const PROVIDER_TYPES = ['INDIVIDUAL', 'CONTRACTOR', 'ENGINEER', 'ARCHITECT'] as const;
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
 
-export const PROJECT_TYPES = ['NEW_BUILD', 'RENOVATION', 'INTERIOR', 'OTHER'] as const;
-export type ProjectType = (typeof PROJECT_TYPES)[number];
-/** Stages a new project starts with. Keys are translated in the apps (project.stage.*). */
-export const DEFAULT_STAGES: Record<ProjectType, string[]> = {
-  NEW_BUILD: ['design', 'permit', 'foundation', 'structure', 'walls', 'services', 'finishing', 'handover'],
-  RENOVATION: ['design', 'demolition', 'services', 'finishing', 'handover'],
-  INTERIOR: ['design', 'services', 'finishing', 'handover'],
-  OTHER: ['design', 'work', 'handover'],
-};
 export const EXPENSE_KINDS = ['MATERIAL', 'LABOUR', 'OTHER'] as const;
 export type ExpenseKind = (typeof EXPENSE_KINDS)[number];
-
-export const PRODUCT_CATEGORIES = ['CEMENT', 'STEEL', 'BRICKS', 'SAND', 'TIMBER', 'ROOFING', 'TILES', 'PAINT', 'PLUMBING', 'ELECTRICAL', 'TOOLS', 'OTHER'] as const;
-export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
 
 /** DRAFT: details not filled in yet. Products show to buyers only while APPROVED. */
 export const SHOP_STATUSES = ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'] as const;

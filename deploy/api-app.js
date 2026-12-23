@@ -96,6 +96,9 @@ function splitSql(sql) {
     .filter(Boolean);
 }
 
+// Migrations renamed after they were deployed: the old name sorted before one it depends on.
+const RENAMED = { "20261223120000_channels_referrals_shop_reviews": "20261223121000_channels_referrals_shop_reviews" };
+
 // Applies prisma/migrations/*/migration.sql in order, each in its own transaction,
 // recording them in _buildom_migrations. Only touches the database when the migration
 // files changed since the last successful run (stamp), so cold boots stay cheap.
@@ -108,6 +111,9 @@ async function migrateInProcess(prisma) {
   await prisma.$executeRawUnsafe(
     'CREATE TABLE IF NOT EXISTS "_buildom_migrations" ("name" TEXT PRIMARY KEY, "applied_at" TIMESTAMPTZ NOT NULL DEFAULT now())',
   );
+  for (const [from, to] of Object.entries(RENAMED)) {
+    await prisma.$executeRawUnsafe('UPDATE "_buildom_migrations" SET "name" = $2 WHERE "name" = $1', from, to);
+  }
   const applied = new Set((await prisma.$queryRawUnsafe('SELECT "name" FROM "_buildom_migrations"')).map((r) => r.name));
   const names = fs
     .readdirSync(dir)

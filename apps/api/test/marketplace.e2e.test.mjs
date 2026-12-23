@@ -306,17 +306,18 @@ test('Phase 1 marketplace flow', async (t) => {
     const login = async (phone, password) => (await call('POST', '/auth/login', { body: { phone, password } })).data.accessToken;
     const admin = await login(ADMIN_PHONE, ADMIN_PASSWORD);
     const phone = randomPhone('985');
-    const added = await call('POST', '/admin/staff', { token: admin, body: { phone, fullName: 'Nisha Ops', role: 'OPS' } });
+    const operations = (await call('GET', '/admin/roles', { token: admin })).data.find((r) => r.name === 'Operations');
+    const added = await call('POST', '/admin/staff', { token: admin, body: { phone, fullName: 'Nisha Ops', access: operations.id } });
     assert.equal(added.status, 201, JSON.stringify(added.data));
-    assert.equal((await call('POST', '/admin/staff', { token: admin, body: { phone, fullName: 'Again', role: 'OPS' } })).status, 409);
+    assert.equal((await call('POST', '/admin/staff', { token: admin, body: { phone, fullName: 'Again', access: operations.id } })).status, 409);
     const ops = await login(phone, added.data.temporaryPassword);
     assert.ok(ops, 'temporary password works');
     assert.equal((await call('GET', '/admin/staff', { token: ops })).status, 200);
-    assert.equal((await call('POST', '/admin/staff', { token: ops, body: { phone: randomPhone('985'), fullName: 'Sneaky', role: 'ADMIN' } })).status, 403, 'ops cannot add staff');
+    assert.equal((await call('POST', '/admin/staff', { token: ops, body: { phone: randomPhone('985'), fullName: 'Sneaky', access: 'ADMIN' } })).status, 403, 'ops cannot add staff');
     assert.equal((await call('POST', `/admin/users/${customer.user.id}/temporary-password`, { token: ops })).status, 403);
-    assert.equal((await call('PATCH', `/admin/staff/${customer.user.id}`, { token: admin, body: { role: 'ADMIN' } })).status, 404, 'a customer cannot be promoted this way');
+    assert.equal((await call('PATCH', `/admin/staff/${customer.user.id}`, { token: admin, body: { access: 'ADMIN' } })).status, 404, 'a customer cannot be promoted this way');
     const me = (await call('GET', '/me', { token: admin })).data;
-    assert.equal((await call('PATCH', `/admin/staff/${me.id}`, { token: admin, body: { role: 'OPS' } })).status, 400, 'no self-demotion');
+    assert.equal((await call('PATCH', `/admin/staff/${me.id}`, { token: admin, body: { access: operations.id } })).status, 400, 'no self-demotion');
 
     const jobBody = { categoryId: plumbing.id, title: 'Leaking roof pipe', description: 'Water drips from the roof pipe.', addressText: 'Patan, Lalitpur' };
     const r = await signup('CUSTOMER', 'Limited Lama');

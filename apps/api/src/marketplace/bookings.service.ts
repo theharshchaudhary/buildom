@@ -12,10 +12,12 @@ import {
   type DirectBookingInput,
   type ReviewInput,
 } from '@buildom/shared';
-import type { AuthUser } from '../common/auth.decorators';
+import { may, type AuthUser } from '../common/auth.decorators';
 import { ActivityService, NotificationsService } from '../common/common.module';
 import { badRequest, conflict, forbidden, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
+import { PromosService } from '../marketing/promos.service';
+import { refundDue } from '../online/refunds';
 import { ReferralsService } from '../referrals/referrals.service';
 import { SettingsService } from '../settings/settings.service';
 import { MIN_SEARCHABLE_LEVEL } from '../workers/workers.service';
@@ -49,6 +51,9 @@ const bookingInclude = {
   review: { select: { id: true, overall: true } },
 } satisfies Prisma.BookingInclude;
 
+/** For money paid in the app: DUE while Buildom still has to send it back, DONE after. */
+const refundOf = (o: { id: string; status: string } | undefined, due: Set<string>) => (!o ? null : o.status === 'REFUNDED' ? 'DONE' : due.has(o.id) ? 'DUE' : null);
+
 /** Notification event sent to the *other* party after each action. */
 const EVENT_FOR: Record<BookingAction, string> = {
   ACCEPT: 'booking.confirmed',
@@ -74,6 +79,7 @@ export class BookingsService {
     private readonly notifications: NotificationsService,
     private readonly settings: SettingsService,
     private readonly referrals: ReferralsService,
+    private readonly promos: PromosService,
   ) {}
 
   private async respondBy() {
@@ -83,7 +89,7 @@ export class BookingsService {
   // ---------- creating bookings ----------
 
   /** Customer accepts a quote. Creates a booking that the provider must still approve. */
-  async fromQuote(customerId: string, quoteId: string, seenAmount?: number) {
+  async fromQuote(customerId: string, quoteId: string, seenAmount?: number, promoCode?: string) {
     const quote = await this.prisma.quote.findUnique({
       where: { id: quoteId },
       include: { job: true, worker: { select: { userId: true } } },
@@ -106,6 +112,7 @@ export class BookingsService {
         data: { status: 'ACCEPTED', counterAmount: null },
       });
       if (!count) throw conflict('QUOTE_NOT_OPEN');
+      const promo = await this.promos.take(tx, customerId, 'BOOKINGS', quote.amount, promoCode);
       const b = await tx.booking.create({
         data: {
           jobId: quote.jobId,
@@ -113,10 +120,12 @@ export class BookingsService {
           workerId: quote.workerId,
           quoteId: quote.id,
           agreedAmount: quote.amount,
+          discount: promo?.discount ?? 0,
           scheduledAt: quote.job.preferredDate,
           respondBy,
         },
       });
+      if (promo) await this.promos.record(tx, customerId, promo, { bookingId: b.id });
       await tx.bookingEvent.create({
         data: { bookingId: b.id, toStatus: 'REQUESTED', action: 'CREATE', actorId: customerId, actorRole: 'CUSTOMER' },
       });
@@ -144,7 +153,7 @@ export class BookingsService {
     if (!worker.isAvailable) throw conflict('PROVIDER_UNAVAILABLE', 'provider.unavailable');
     if (!worker.skills.some((s) => s.categoryId === input.categoryId)) throw badRequest('PROVIDER_LACKS_SKILL');
     const { emergencyFeePercent, emergencyResponseMinutes } = await this.settings.all();
-    const { scheduledAt: requestedAt, pricingModel, hours, isEmergency, ...jobInput } = input;
+    const { scheduledAt: requestedAt, pricingModel, hours, isEmergency, promoCode, ...jobInput } = input;
     const scheduledAt = isEmergency ? new Date() : requestedAt;
     if (isEmergency) {
       if (!worker.acceptsEmergency) throw conflict('NO_EMERGENCY', 'errors.noEmergency');
@@ -161,7 +170,9 @@ export class BookingsService {
     if (!price) throw badRequest('RATE_NOT_SET', 'errors.rateNotSet');
     const jobData = await this.jobs.resolveJobData(customerId, jobInput);
     const respondBy = isEmergency ? new Date(Date.now() + emergencyResponseMinutes * 60_000) : await this.respondBy();
+    if (promoCode && price.total === null) throw badRequest('PROMO', 'errors.noPrice', { promoCode: 'errors.noPrice' });
     const booking = await this.prisma.$transaction(async (tx) => {
+      const promo = price.total === null ? null : await this.promos.take(tx, customerId, 'BOOKINGS', price.total, promoCode);
       const job = await tx.job.create({ data: { ...jobData, targetWorkerId: worker.id } });
       const b = await tx.booking.create({
         data: {
@@ -174,9 +185,11 @@ export class BookingsService {
           hours: pricingModel === 'HOURLY' ? hours : null,
           isEmergency,
           emergencyFee: price.emergencyFee,
+          discount: promo?.discount ?? 0,
           respondBy,
         },
       });
+      if (promo) await this.promos.record(tx, customerId, promo, { bookingId: b.id });
       await tx.bookingEvent.create({
         data: { bookingId: b.id, toStatus: 'REQUESTED', action: 'CREATE', actorId: customerId, actorRole: 'CUSTOMER' },
       });
@@ -215,12 +228,30 @@ export class BookingsService {
   async get(id: string, user: AuthUser) {
     const b = await this.prisma.booking.findUnique({
       where: { id },
-      include: { ...bookingInclude, events: { orderBy: { createdAt: 'asc' } }, payments: { orderBy: { createdAt: 'asc' }, include: { recordedBy: { select: { role: true } } } } },
+      include: { ...bookingInclude, events: { orderBy: { createdAt: 'asc' } }, milestones: { orderBy: { sortOrder: 'asc' } }, payments: { orderBy: { createdAt: 'asc' }, include: { recordedBy: { select: { role: true } } } } },
     });
     if (!b) throw notFound('Booking');
     this.actorFor(b, user); // throws if not a participant
     const unreadMessages = await this.prisma.message.count({ where: { bookingId: id, senderId: { not: user.id }, readAt: null } });
-    return { ...this.present(b, user), events: b.events, payments: b.payments.map(({ recordedBy, recordedById: _, ...p }) => ({ ...p, recordedByRole: recordedBy.role })), unreadMessages };
+    const online = await this.prisma.onlinePayment.findMany({ where: { bookingId: id, status: { in: ['PAID', 'REFUNDED'] } }, orderBy: { createdAt: 'asc' } });
+    const goingBack = new Set((await this.prisma.onlinePayment.findMany({ where: { AND: [refundDue, { bookingId: id }] }, select: { id: true } })).map((p) => p.id));
+    return {
+      ...this.present(b, user),
+      events: b.events,
+      payments: b.payments.map(({ recordedBy, recordedById: _, onlinePaymentId, ...p }) => ({
+        ...p,
+        recordedByRole: recordedBy.role,
+        refund: refundOf(online.find((o) => o.id === onlinePaymentId), goingBack),
+      })),
+      milestones: b.milestones.map((m) => ({
+        id: m.id, title: m.title, amount: m.amount, doneAt: m.doneAt,
+        recorded: b.payments.filter((p) => p.milestoneId === m.id && p.status !== 'REJECTED').reduce((s, p) => s + p.amount, 0),
+        paid: b.payments.filter((p) => p.milestoneId === m.id && p.status === 'CONFIRMED').reduce((s, p) => s + p.amount, 0),
+      })),
+      // Paid in the app when nothing was left to pay: between the customer and Buildom.
+      surplus: b.customerId === user.id || may(user, 'money.view') ? online.filter((o) => o.surplus).map((o) => ({ id: o.id, amount: o.amount, method: o.gateway, refund: refundOf(o, goingBack) })) : [],
+      unreadMessages,
+    };
   }
 
   private present(b: Prisma.BookingGetPayload<{ include: typeof bookingInclude }>, user: AuthUser) {
@@ -244,7 +275,8 @@ export class BookingsService {
   }
 
   private actorFor(b: { customerId: string; worker: { userId: string } }, user: AuthUser): BookingActor {
-    if (user.role === 'ADMIN' || user.role === 'OPS') return 'ADMIN';
+    if (may(user, 'work.view', 'money.view', 'complaints')) return 'ADMIN';
+    if (user.role === 'OPS') throw forbidden('NO_PERMISSION');
     if (user.role === 'CUSTOMER' && b.customerId === user.id) return 'CUSTOMER';
     if (user.role === 'WORKER' && b.worker.userId === user.id) return 'WORKER';
     throw notFound('Booking');
@@ -287,6 +319,7 @@ export class BookingsService {
         data: { bookingId: id, fromStatus: b.status, toStatus: to, action, actorId: user?.id ?? null, actorRole: actor, note: reason },
       });
       await this.applyJobSideEffects(tx, b, action, actor);
+      if (['REJECTED', 'EXPIRED', 'CANCELLED'].includes(to)) await this.promos.release(tx, { bookingId: id });
       if (actor === 'ADMIN') await this.activity.log(user!.id, `booking.${action.toLowerCase()}`, 'Booking', id, { reason }, tx);
     });
 

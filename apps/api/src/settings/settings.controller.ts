@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Patch } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentUser, Public, Roles, type AuthUser } from '../common/auth.decorators';
+import { Can, CurrentUser, Public, Roles, type AuthUser } from '../common/auth.decorators';
 import { ActivityService } from '../common/common.module';
 import { ChannelsService } from '../channels/channels.service';
 import { zod } from '../common/zod.pipe';
@@ -15,14 +15,14 @@ export class SettingsController {
     private readonly activity: ActivityService,
   ) {}
 
-  /** Operations staff can see the rules; only administrators change them. */
+  /** All staff can see the rules. */
   @Roles('ADMIN', 'OPS')
   @Get()
   read() {
     return this.settings.all();
   }
 
-  @Roles('ADMIN')
+  @Can('rules')
   @Patch()
   async update(@CurrentUser() admin: AuthUser, @Body(zod(patchSchema)) body: z.infer<typeof patchSchema>) {
     const changes = await this.settings.update(body, admin.id);

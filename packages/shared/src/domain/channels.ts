@@ -80,7 +80,7 @@ export const CHANNEL_DEFS = {
 export const UPDATE_GROUPS = {
   bookings: { label: 'Bookings', hint: 'Requests, acceptance, price changes, start and finish', prefixes: ['booking', 'review'] },
   jobs: { label: 'Jobs and quotes', hint: 'New jobs nearby, quotes and counter-offers', prefixes: ['job', 'quote'] },
-  payments: { label: 'Payments', hint: 'Payment recorded, confirmed or refused', prefixes: ['payment'] },
+  payments: { label: 'Payments', hint: 'Payment recorded, confirmed or refused, refunds and payouts', prefixes: ['payment', 'payout'] },
   orders: { label: 'Material orders', hint: 'Order placed, accepted, sent, delivered and paid', prefixes: ['order'] },
   messages: { label: 'Chat messages', hint: 'One per unread conversation', prefixes: ['message'] },
   account: { label: 'Account', hint: 'Verification, shop approval, reports and invitations', prefixes: ['verification', 'shop', 'complaint', 'referral'] },

@@ -7,6 +7,7 @@ import {
   createQuoteSchema,
   directBookingSchema,
   priceChangeSchema,
+  promoCodeField,
   reviewSchema,
   type CreateJobInput,
   type CreateQuoteInput,
@@ -31,7 +32,7 @@ const participantActionSchema = z.enum([
   BookingAction.DISPUTE,
 ]);
 // Older app versions send no body.
-const acceptQuoteSchema = z.object({ amount: z.number().int().optional() }).optional();
+const acceptQuoteSchema = z.object({ amount: z.number().int().optional(), promoCode: promoCodeField.optional() }).optional();
 const scopeSchema = z.object({ scope: z.enum(['active', 'past', 'all']).default('all') });
 
 @Controller()
@@ -85,7 +86,7 @@ export class MarketplaceController {
   @NotRestricted()
   @Post('quotes/:id/accept')
   acceptQuote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(zod(acceptQuoteSchema)) body: z.infer<typeof acceptQuoteSchema>) {
-    return this.bookings.fromQuote(u.id, id, body?.amount);
+    return this.bookings.fromQuote(u.id, id, body?.amount, body?.promoCode);
   }
 
   @Roles('CUSTOMER')

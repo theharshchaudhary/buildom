@@ -21,7 +21,7 @@ export interface BooleanSetting {
   hint: string;
   default: boolean;
 }
-export type SettingGroup = 'Accounts' | 'Bookings' | 'Quotes' | 'Pricing' | 'Verification' | 'Invitations';
+export type SettingGroup = 'Accounts' | 'Bookings' | 'Quotes' | 'Pricing' | 'Payments' | 'Verification' | 'Invitations';
 export type SettingDefinition = NumberSetting | BooleanSetting;
 
 export const SETTINGS = {
@@ -101,6 +101,23 @@ export const SETTINGS = {
     min: 0,
     max: 50,
     unit: 'percent',
+  },
+  milestoneMinAmount: {
+    type: 'number',
+    group: 'Payments',
+    label: 'Paying in stages starts from',
+    hint: 'Workers can split bookings of at least this price into stages the customer pays one by one. 0 allows it for every booking.',
+    default: 50_000,
+    min: 0,
+    max: 100_000_000,
+    unit: 'rupees',
+  },
+  holdOnlineUntilDone: {
+    type: 'boolean',
+    group: 'Payments',
+    label: 'Hold in-app payments until the work is done',
+    hint: 'When on, money paid by eSewa or Khalti in the app is only due to the worker after the job, or the paid stage, is finished, and to a shop after delivery. When off, it is due at once.',
+    default: true,
   },
   referralReward: {
     type: 'number',

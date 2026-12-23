@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/com
 import type { Prisma } from '@prisma/client';
 import { shopReviewSchema, type ShopReviewInput } from '@buildom/shared';
 import { z } from 'zod';
-import { CurrentUser, Public, Roles, type AuthUser } from '../common/auth.decorators';
+import { Can, CurrentUser, Public, Roles, type AuthUser } from '../common/auth.decorators';
 import { ActivityService, NotificationsService } from '../common/common.module';
 import { conflict, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
@@ -58,7 +58,7 @@ export class ShopReviewsController {
     };
   }
 
-  @Roles('ADMIN', 'OPS')
+  @Can('work.view', 'reviews')
   @Get('admin/shop-reviews')
   async adminList(@Query(zod(adminQuery)) q: z.infer<typeof adminQuery>) {
     const where: Prisma.ShopReviewWhereInput = q.show === 'low' ? { hidden: false, rating: { lt: 3 } } : { hidden: q.show === 'hidden' };
@@ -72,7 +72,7 @@ export class ShopReviewsController {
     return { total, items };
   }
 
-  @Roles('ADMIN')
+  @Can('reviews')
   @Post('admin/shop-reviews/:id/hide')
   @HttpCode(200)
   async hide(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(hideSchema)) body: z.infer<typeof hideSchema>) {
@@ -81,7 +81,7 @@ export class ShopReviewsController {
     return { id, hidden: true };
   }
 
-  @Roles('ADMIN')
+  @Can('reviews')
   @Post('admin/shop-reviews/:id/show')
   @HttpCode(200)
   async show(@CurrentUser() admin: AuthUser, @Param('id') id: string) {

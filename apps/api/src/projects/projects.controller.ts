@@ -1,7 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
-  DEFAULT_STAGES,
   createProjectSchema,
   projectExpenseSchema,
   projectItemSchema,
@@ -13,10 +12,11 @@ import {
   type UpdateProjectInput,
 } from '@buildom/shared';
 import { z } from 'zod';
-import { CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
+import { Can, CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
 import { conflict, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
+import { ContentService } from '../content/content.service';
 
 const MAX_PROJECTS = 50;
 const MAX_ROWS = 300;
@@ -50,7 +50,10 @@ const detail = {
 /** A customer's building project: estimate, stages, spending and the jobs posted for it. */
 @Controller()
 export class ProjectsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly content: ContentService,
+  ) {}
 
   @Roles('CUSTOMER')
   @Get('projects')
@@ -66,8 +69,10 @@ export class ProjectsController {
   @Post('projects')
   async create(@CurrentUser() u: AuthUser, @Body(zod(createProjectSchema)) body: CreateProjectInput) {
     if ((await this.prisma.project.count({ where: { customerId: u.id } })) >= MAX_PROJECTS) throw conflict('TOO_MANY_PROJECTS');
+    await this.content.checkKey('PROJECT_TYPE', body.type);
+    const stages = await this.content.stagesFor(body.type);
     const { id } = await this.prisma.project.create({
-      data: { ...body, customerId: u.id, stages: { create: DEFAULT_STAGES[body.type].map((name, sortOrder) => ({ name, sortOrder })) } },
+      data: { ...body, customerId: u.id, stages: { create: stages.map((s, sortOrder) => ({ name: s.en, nameNe: s.ne, sortOrder })) } },
     });
     return this.get(u, id);
   }
@@ -166,7 +171,7 @@ export class ProjectsController {
 
   // ---------- staff ----------
 
-  @Roles('ADMIN', 'OPS')
+  @Can('work.view')
   @Get('admin/projects')
   async adminList(@Query(zod(listQuery)) q: z.infer<typeof listQuery>) {
     const where: Prisma.ProjectWhereInput = q.q

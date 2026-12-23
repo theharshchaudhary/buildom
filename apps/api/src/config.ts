@@ -21,6 +21,11 @@ export const config = {
   aakashUrl: process.env.AAKASH_SMS_URL ?? 'https://sms.aakashsms.com/sms/v3/send',
   googleTokenUrl: process.env.GOOGLE_TOKEN_URL ?? 'https://oauth2.googleapis.com/token',
   fcmUrl: process.env.FCM_URL ?? 'https://fcm.googleapis.com',
+  /** Stand-ins for eSewa and Khalti in tests. Empty means the real ones. */
+  esewaUrl: process.env.ESEWA_URL ?? '',
+  khaltiUrl: process.env.KHALTI_URL ?? '',
+  /** https://… of this API without a slash at the end. Worked out from the request when empty. */
+  publicUrl: process.env.PUBLIC_URL ?? '',
   /**
    * DEMO ONLY: lets a production deployment use console SMS and hand the OTP code
    * back to the app, for testing with friends before an SMS provider exists.

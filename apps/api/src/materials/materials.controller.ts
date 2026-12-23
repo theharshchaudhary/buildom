@@ -3,11 +3,14 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Prisma, Product } from '@prisma/client';
 import { SHOP_STATUSES, productSchema, productSearchSchema, shopSchema, type ProductInput, type ProductSearchInput, type ShopInput } from '@buildom/shared';
 import { z } from 'zod';
-import { CurrentUser, Public, Roles, type AuthUser } from '../common/auth.decorators';
+import { Can, CurrentUser, Public, Roles, type AuthUser } from '../common/auth.decorators';
 import { ActivityService, MAX_UPLOAD_BYTES, NotificationsService, StorageService } from '../common/common.module';
 import { badRequest, conflict, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
+import { ContentService } from '../content/content.service';
+import { dueToShop } from '../online/refunds';
+import { SettingsService } from '../settings/settings.service';
 import { distanceKm } from '../workers/geo';
 
 const MAX_PRODUCTS = 500;
@@ -35,6 +38,8 @@ export class MaterialsController {
     private readonly storage: StorageService,
     private readonly activity: ActivityService,
     private readonly notifications: NotificationsService,
+    private readonly content: ContentService,
+    private readonly settings: SettingsService,
   ) {}
 
   // ---------- buyers ----------
@@ -93,7 +98,15 @@ export class MaterialsController {
   async mine(@CurrentUser() u: AuthUser) {
     const { products, ...s } = await this.prisma.shop.findUniqueOrThrow({ where: { userId: u.id }, include: { products: { orderBy: newest } } });
     const due = await this.prisma.materialOrder.aggregate({ where: { shopId: s.id, status: 'DELIVERED', commissionPaidAt: null }, _sum: { commissionAmount: true } });
-    return { ...s, commissionDue: due._sum.commissionAmount ?? 0, products: products.map((p) => ({ ...this.present(p), hidden: p.hidden })) };
+    const hold = await this.settings.get('holdOnlineUntilDone');
+    const inApp = (where: Prisma.OnlinePaymentWhereInput) => this.prisma.onlinePayment.aggregate({ where, _sum: { amount: true } }).then((r) => r._sum.amount ?? 0);
+    const mine = { order: { shopId: s.id } };
+    const [ready, all, promos] = await Promise.all([
+      inApp({ AND: [dueToShop(hold), mine] }),
+      inApp({ AND: [dueToShop(false), mine] }),
+      this.prisma.promoUse.aggregate({ where: { voided: false, paidOutAt: null, order: { shopId: s.id, status: 'DELIVERED' } }, _sum: { amount: true } }),
+    ]);
+    return { ...s, commissionDue: due._sum.commissionAmount ?? 0, payoutDue: ready + (promos._sum.amount ?? 0), onHold: all - ready, products: products.map((p) => ({ ...this.present(p), hidden: p.hidden })) };
   }
 
   /** Saving sends a new shop to staff. So does changing the name or PAN they checked. */
@@ -111,6 +124,7 @@ export class MaterialsController {
   @Post('shop/products')
   async addProduct(@CurrentUser() u: AuthUser, @Body(zod(productSchema)) body: ProductInput) {
     const shop = await this.own(u);
+    await this.content.checkKey('MATERIAL', body.category);
     if ((await this.prisma.product.count({ where: { shopId: shop.id } })) >= MAX_PRODUCTS) throw conflict('TOO_MANY_PRODUCTS');
     return this.present(await this.prisma.product.create({ data: { ...body, shopId: shop.id } }));
   }
@@ -119,6 +133,7 @@ export class MaterialsController {
   @Patch('shop/products/:id')
   async editProduct(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(zod(productSchema)) body: ProductInput) {
     const p = await this.ownProduct(u, id);
+    await this.content.checkKey('MATERIAL', body.category, p.category);
     return this.present(await this.prisma.product.update({ where: { id: p.id }, data: { ...body, description: body.description ?? null } }));
   }
 
@@ -142,7 +157,7 @@ export class MaterialsController {
 
   // ---------- staff ----------
 
-  @Roles('ADMIN', 'OPS')
+  @Can('shops')
   @Get('admin/shops')
   async adminShops(@Query(zod(shopsQuery)) q: z.infer<typeof shopsQuery>) {
     const contains = q.q ? { contains: q.q, mode: 'insensitive' as const } : undefined;
@@ -160,7 +175,7 @@ export class MaterialsController {
     return { total, items };
   }
 
-  @Roles('ADMIN', 'OPS')
+  @Can('shops')
   @Get('admin/shops/:id')
   async adminShop(@Param('id') id: string) {
     const s = await this.prisma.shop.findUnique({
@@ -171,7 +186,7 @@ export class MaterialsController {
     return { ...s, products: s.products.map((p) => ({ ...this.present(p), hidden: p.hidden })) };
   }
 
-  @Roles('ADMIN', 'OPS')
+  @Can('shops')
   @Post('admin/shops/:id/decision')
   async decide(@CurrentUser() staff: AuthUser, @Param('id') id: string, @Body(zod(decisionSchema)) body: z.infer<typeof decisionSchema>) {
     const shop = await this.prisma.shop.findUnique({ where: { id } });
@@ -184,7 +199,7 @@ export class MaterialsController {
     return { id, status: updated.status };
   }
 
-  @Roles('ADMIN', 'OPS')
+  @Can('shops')
   @Post('admin/products/:id/hidden')
   async hide(@CurrentUser() staff: AuthUser, @Param('id') id: string, @Body(zod(hiddenSchema)) body: z.infer<typeof hiddenSchema>) {
     const { count } = await this.prisma.product.updateMany({ where: { id }, data: { hidden: body.hidden } });

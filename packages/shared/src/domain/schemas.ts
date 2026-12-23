@@ -1,6 +1,9 @@
 import { z } from 'zod';
-import { ComplaintType, DocumentType, EXPENSE_KINDS, Locale, PRODUCT_CATEGORIES, PROJECT_TYPES, PROVIDER_TYPES } from './enums';
+import { ComplaintType, DocumentType, EXPENSE_KINDS, Locale, PROVIDER_TYPES } from './enums';
+import { GATEWAYS } from './gateways';
+import { listKeySchema } from './lists';
 import { PricingModel } from './pricing';
+import { promoCodeField } from './promos';
 
 /**
  * Request schemas shared by the API (validation) and clients (forms).
@@ -231,18 +234,19 @@ export const directBookingSchema = jobBaseSchema
     hours: z.number().int().min(1).max(12).optional(),
     /** "Come now": skips working hours and gives the worker minutes, not hours, to answer. */
     isEmergency: z.boolean().default(false),
+    promoCode: promoCodeField.optional(),
   })
   .refine(hasLocation, { message: 'errors.locationRequired', path: ['addressText'] })
   .refine((b) => b.pricingModel !== 'HOURLY' || b.hours !== undefined, { message: 'errors.required', path: ['hours'] });
 
-export const PAYMENT_METHODS = ['CASH', 'ESEWA', 'KHALTI', 'BANK', 'OTHER'] as const;
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-
 const rupees = z.number().int().min(1, 'errors.required').max(100_000_000);
 export const paymentSchema = z.object({
   amount: rupees,
-  method: z.enum(PAYMENT_METHODS),
+  /** A key from the payment methods list. */
+  method: listKeySchema,
   reference: z.string().trim().max(80).optional(),
+  /** Which stage it is for, on bookings paid in stages. */
+  milestoneId: z.string().optional(),
 });
 export const priceChangeSchema = z.object({ amount: rupees, reason: z.string().trim().max(500).optional() });
 
@@ -251,7 +255,7 @@ export const priceChangeSchema = z.object({ amount: rupees, reason: z.string().t
 const longName = z.string().trim().min(2, 'errors.titleTooShort').max(120);
 export const createProjectSchema = z.object({
   name: longName,
-  type: z.enum(PROJECT_TYPES),
+  type: listKeySchema,
   addressText: z.string().trim().max(250).optional(),
   areaSqft: z.number().int().min(1).max(1_000_000).optional(),
   budget: z.number().int().min(1).max(2_000_000_000).optional(),
@@ -292,7 +296,7 @@ export const shopSchema = z.object({
 }).refine((s) => (s.lat === undefined) === (s.lng === undefined), { message: 'errors.latLngPair', path: ['lat'] });
 
 export const productSchema = z.object({
-  category: z.enum(PRODUCT_CATEGORIES),
+  category: listKeySchema,
   name: longName,
   description: z.string().trim().max(1000).optional(),
   unit: z.string().trim().min(1, 'errors.required').max(20),
@@ -303,7 +307,7 @@ export const productSchema = z.object({
 
 export const productSearchSchema = z.object({
   q: z.string().trim().max(100).optional(),
-  category: z.enum(PRODUCT_CATEGORIES).optional(),
+  category: listKeySchema.optional(),
   sort: z.enum(['new', 'price']).default('new'),
   lat: z.coerce.number().min(-90).max(90).optional(),
   lng: z.coerce.number().min(-180).max(180).optional(),
@@ -323,6 +327,7 @@ export const createOrderSchema = z
     note: z.string().trim().max(500).optional(),
     /** The total the buyer saw, so a price change in between is noticed. */
     expectedTotal: z.number().int().min(0),
+    promoCode: promoCodeField.optional(),
   })
   .refine(hasLocation, { message: 'errors.locationRequired', path: ['addressText'] })
   .refine((o) => new Set(o.items.map((i) => i.productId)).size === o.items.length, { message: 'errors.required', path: ['items'] });
@@ -330,7 +335,21 @@ export const createOrderSchema = z
 export const deliveryFeeFor = (shop: { deliveryFee: number; freeDeliveryFrom: number | null }, itemsTotal: number) =>
   shop.freeDeliveryFrom !== null && itemsTotal >= shop.freeDeliveryFrom ? 0 : shop.deliveryFee;
 
-export const orderPaidSchema = z.object({ method: z.enum(PAYMENT_METHODS) });
+export const orderPaidSchema = z.object({ method: listKeySchema });
+
+/** Pay a booking, one stage of it, or a material order inside the app. */
+export const payOnlineSchema = z
+  .object({
+    gateway: z.enum(GATEWAYS),
+    bookingId: z.string().optional(),
+    milestoneId: z.string().optional(),
+    orderId: z.string().optional(),
+    /** Bookings only. Orders are always paid in full. */
+    amount: rupees.optional(),
+  })
+  .refine((p) => !!p.bookingId !== !!p.orderId, { message: 'errors.required', path: ['bookingId'] })
+  .refine((p) => !p.bookingId || p.amount !== undefined, { message: 'errors.required', path: ['amount'] });
+export type PayOnlineInput = z.infer<typeof payOnlineSchema>;
 
 export const messageSchema = z.object({ body: z.string().trim().min(1, 'errors.required').max(2000) });
 

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { REFERRAL_STATUSES } from '@buildom/shared';
 import { z } from 'zod';
-import { CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
+import { Can, CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
 import { ActivityService, NotificationsService } from '../common/common.module';
 import { conflict } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
@@ -45,7 +45,7 @@ export class ReferralsController {
     };
   }
 
-  @Roles('ADMIN', 'OPS')
+  @Can('money.view')
   @Get('admin/referrals')
   async list(@Query(zod(listQuery)) q: z.infer<typeof listQuery>) {
     const where = q.status ? { status: q.status } : {};
@@ -67,7 +67,7 @@ export class ReferralsController {
     return { total, items, totals: { due: due._sum.reward ?? 0, paid: paid._sum.reward ?? 0, joined } };
   }
 
-  @Roles('ADMIN')
+  @Can('money.manage')
   @Post('admin/referrals/:id/pay')
   @HttpCode(200)
   async pay(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(paySchema)) body: z.infer<typeof paySchema>) {
@@ -78,7 +78,7 @@ export class ReferralsController {
     return { ok: true };
   }
 
-  @Roles('ADMIN')
+  @Can('money.manage')
   @Post('admin/referrals/:id/reject')
   @HttpCode(200)
   async reject(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body(zod(rejectSchema)) body: z.infer<typeof rejectSchema>) {

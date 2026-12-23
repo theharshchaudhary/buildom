@@ -47,8 +47,7 @@ export const palette = {
   blue: { 50: '#EFF6FF', 500: '#2563EB', 700: '#1D4ED8' },
 } as const;
 
-/** Semantic roles. Components use these, never raw palette values. */
-export const colors = {
+const semantic = {
   primary: palette.navy[700],
   primaryPressed: palette.navy[800],
   primarySoft: palette.navy[50],
@@ -85,6 +84,11 @@ export const colors = {
   infoSoft: palette.blue[50],
   infoText: palette.blue[700],
 } as const;
+/**
+ * Semantic roles. Components use these, never raw palette values. Read them while drawing,
+ * not at import time: brand.ts repaints them with the colours staff chose.
+ */
+export const colors: Record<keyof typeof semantic, string> = { ...semantic };
 
 export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32, huge: 48 } as const;
 

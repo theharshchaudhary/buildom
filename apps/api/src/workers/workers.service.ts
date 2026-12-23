@@ -11,7 +11,7 @@ import { boundingBox, distanceKm } from './geo';
 export const MIN_SEARCHABLE_LEVEL = 2;
 const SEARCH_CANDIDATE_CAP = 500;
 
-const cardSelect = {
+export const cardSelect = {
   id: true,
   providerType: true,
   companyName: true,

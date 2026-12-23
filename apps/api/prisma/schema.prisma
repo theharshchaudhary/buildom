@@ -60,13 +60,6 @@ enum ProviderType {
   ARCHITECT
 }
 
-enum ProjectType {
-  NEW_BUILD
-  RENOVATION
-  INTERIOR
-  OTHER
-}
-
 enum ProjectStatus {
   PLANNING
   ACTIVE
@@ -76,21 +69,6 @@ enum ProjectStatus {
 enum ExpenseKind {
   MATERIAL
   LABOUR
-  OTHER
-}
-
-enum ProductCategory {
-  CEMENT
-  STEEL
-  BRICKS
-  SAND
-  TIMBER
-  ROOFING
-  TILES
-  PAINT
-  PLUMBING
-  ELECTRICAL
-  TOOLS
   OTHER
 }
 
@@ -169,18 +147,41 @@ enum BookingStatus {
   DISPUTED
 }
 
-enum PaymentMethod {
-  CASH
-  ESEWA
-  KHALTI
-  BANK
-  OTHER
-}
-
 enum PaymentStatus {
   PENDING // the customer says they paid; the worker has not answered
   CONFIRMED
   REJECTED
+}
+
+enum OnlineStatus {
+  STARTED
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PlanStatus {
+  NONE
+  PROPOSED
+  ACTIVE
+}
+
+enum PromoKind {
+  PERCENT
+  FIXED
+}
+
+enum PromoFor {
+  ALL
+  BOOKINGS
+  ORDERS
+}
+
+enum Audience {
+  ALL
+  CUSTOMER
+  WORKER
+  SUPPLIER
 }
 
 enum ComplaintType {
@@ -216,6 +217,9 @@ model User {
   fullName        String
   avatarKey       String?
   role            Role
+  /// What an OPS member may do. Administrators may do everything.
+  staffRoleId     String?
+  staffRole       StaffRole?    @relation(fields: [staffRoleId], references: [id], onDelete: SetNull)
   status          AccountStatus @default(ACTIVE)
   locale          String        @default("en")
   createdAt       DateTime      @default(now())
@@ -241,6 +245,9 @@ model User {
   messages          Message[]
   payments          Payment[]
   docsReviewed      VerificationDocument[] @relation("DocReviewer")
+  onlinePayments    OnlinePayment[]
+  promoUses         PromoUse[]
+  favourites        Favourite[]
 
   @@index([role, status])
 }
@@ -379,6 +386,7 @@ model WorkerProfile {
   quotes       Quote[]
   bookings     Booking[]              @relation("WorkerBookings")
   jobsTargeted Job[]                  @relation("TargetWorker")
+  favouritedBy Favourite[]
 
   @@index([verificationStatus])
   @@index([isAvailable, verificationLevel])
@@ -508,6 +516,9 @@ model Booking {
   /// New price suggested by the worker, until the customer answers.
   proposedAmount   Int?
   proposedReason   String?
+  /// Paid by Buildom, not taken from the worker. The customer pays agreedAmount less this.
+  discount         Int           @default(0)
+  planStatus       PlanStatus    @default(NONE)
   /// Buildom's share, fixed when the job completes.
   commissionAmount Int           @default(0)
   commissionPaidAt DateTime?
@@ -522,6 +533,9 @@ model Booking {
   updatedAt        DateTime      @updatedAt
 
   events     BookingEvent[]
+  milestones Milestone[]
+  online     OnlinePayment[]
+  promoUse   PromoUse?
   payments   Payment[]
   messages   Message[]
   review     Review?
@@ -549,19 +563,42 @@ model Message {
   @@index([orderId, createdAt])
 }
 
-/// Money one person says changed hands. Buildom never holds it.
+/// One stage of a booking that is paid in stages.
+model Milestone {
+  id        String    @id @default(cuid())
+  bookingId String
+  booking   Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  title     String
+  amount    Int // NPR
+  sortOrder Int       @default(0)
+  /// The worker says this stage is finished.
+  doneAt    DateTime?
+
+  payments Payment[]
+  online   OnlinePayment[]
+
+  @@index([bookingId])
+}
+
+/// Money that changed hands: what people say they paid each other, or a verified in-app payment (`online`).
 model Payment {
-  id           String        @id @default(cuid())
-  bookingId    String
-  booking      Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  amount       Int // NPR
-  method       PaymentMethod
-  reference    String?
-  status       PaymentStatus @default(PENDING)
-  recordedById String
-  recordedBy   User          @relation(fields: [recordedById], references: [id])
-  settledAt    DateTime?
-  createdAt    DateTime      @default(now())
+  id              String         @id @default(cuid())
+  bookingId       String
+  booking         Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount          Int // NPR
+  /// Key of a PAYMENT_METHOD list item, or the gateway when `online`.
+  method          String
+  reference       String?
+  status          PaymentStatus  @default(PENDING)
+  recordedById    String
+  recordedBy      User           @relation(fields: [recordedById], references: [id])
+  online          Boolean        @default(false)
+  onlinePaymentId String?        @unique
+  onlinePayment   OnlinePayment? @relation(fields: [onlinePaymentId], references: [id], onDelete: SetNull)
+  milestoneId     String?
+  milestone       Milestone?     @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  settledAt       DateTime?
+  createdAt       DateTime       @default(now())
 
   @@index([bookingId])
   @@index([status, createdAt])
@@ -611,7 +648,8 @@ model Project {
   customerId  String
   customer    User          @relation(fields: [customerId], references: [id], onDelete: Cascade)
   name        String
-  type        ProjectType
+  /// Key of a PROJECT_TYPE list item.
+  type        String
   status      ProjectStatus @default(PLANNING)
   addressText String?
   areaSqft    Int?
@@ -632,8 +670,9 @@ model ProjectStage {
   id        String  @id @default(cuid())
   projectId String
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  /// A key from DEFAULT_STAGES, or a name the customer typed.
+  /// What the customer typed, or the English name from the project type. Old rows hold a key (project.stage.*).
   name      String
+  nameNe    String?
   done      Boolean @default(false)
   sortOrder Int     @default(0)
 
@@ -691,28 +730,30 @@ model Shop {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
-  products Product[]
-  orders   MaterialOrder[]
-  reviews  ShopReview[]
+  products     Product[]
+  orders       MaterialOrder[]
+  reviews      ShopReview[]
+  favouritedBy Favourite[]
 
   @@index([status, updatedAt])
 }
 
 model Product {
-  id          String          @id @default(cuid())
+  id          String   @id @default(cuid())
   shopId      String
-  shop        Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  category    ProductCategory
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  /// Key of a MATERIAL list item.
+  category    String
   name        String
   description String?
   unit        String
   price       Int // NPR per unit
-  minQuantity Int             @default(1)
-  inStock     Boolean         @default(true)
-  hidden      Boolean         @default(false) // taken down by staff
+  minQuantity Int      @default(1)
+  inStock     Boolean  @default(true)
+  hidden      Boolean  @default(false) // taken down by staff
   imageKey    String?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   orderItems OrderItem[]
 
@@ -721,35 +762,39 @@ model Product {
 }
 
 model MaterialOrder {
-  id               String         @id @default(cuid())
+  id               String      @id @default(cuid())
   buyerId          String
-  buyer            User           @relation(fields: [buyerId], references: [id])
+  buyer            User        @relation(fields: [buyerId], references: [id])
   shopId           String
-  shop             Shop           @relation(fields: [shopId], references: [id])
+  shop             Shop        @relation(fields: [shopId], references: [id])
   projectId        String?
-  project          Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  status           OrderStatus    @default(PLACED)
+  project          Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  status           OrderStatus @default(PLACED)
   addressText      String?
   lat              Float?
   lng              Float?
   note             String?
   itemsTotal       Int
   deliveryFee      Int
+  /// Paid by Buildom, not taken from the shop. `total` is what the buyer pays, after this.
+  discount         Int         @default(0)
   total            Int
   statusReason     String?
   acceptedAt       DateTime?
   deliveredAt      DateTime?
   paidAt           DateTime?
-  paidMethod       PaymentMethod?
+  paidMethod       String?
   /// Buildom's share, fixed when the order is delivered.
-  commissionAmount Int            @default(0)
+  commissionAmount Int         @default(0)
   commissionPaidAt DateTime?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
   items    OrderItem[]
   messages Message[]
   review   ShopReview?
+  online   OnlinePayment[]
+  promoUse PromoUse?
 
   @@index([buyerId, status])
   @@index([shopId, status])
@@ -786,6 +831,201 @@ model OrderItem {
   quantity  Int
 
   @@index([orderId])
+}
+
+// ---------- paying in the app, discounts, favourites ----------
+
+/// A payment through eSewa or Khalti to Buildom's merchant account.
+model OnlinePayment {
+  /// Also the transaction number given to the gateway.
+  id          String         @id @default(uuid())
+  gateway     String
+  /// Made with test keys: no real money.
+  test        Boolean
+  userId      String
+  user        User           @relation(fields: [userId], references: [id])
+  bookingId   String?
+  booking     Booking?       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  milestoneId String?
+  milestone   Milestone?     @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  orderId     String?
+  order       MaterialOrder? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount      Int // NPR
+  status      OnlineStatus   @default(STARTED)
+  /// Khalti's pidx.
+  providerRef String?        @unique
+  payUrl      String?
+  /// The gateway's own transaction number once paid.
+  reference   String?
+  /// Paid, but nothing was left to pay by then. Staff send it back.
+  surplus     Boolean        @default(false)
+  paidAt      DateTime?
+  /// When Buildom passed it on to the worker or shop.
+  paidOutAt   DateTime?
+  refundedAt  DateTime?
+  createdAt   DateTime       @default(now())
+
+  payment Payment?
+
+  @@index([bookingId])
+  @@index([orderId])
+  @@index([status, createdAt])
+}
+
+model Promo {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  nameEn      String
+  nameNe      String
+  kind        PromoKind
+  value       Int
+  maxDiscount Int?
+  minSpend    Int       @default(0)
+  appliesTo   PromoFor  @default(ALL)
+  automatic   Boolean   @default(false)
+  firstOnly   Boolean   @default(false)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  totalLimit  Int?
+  perPerson   Int?      @default(1)
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  uses PromoUse[]
+
+  @@index([active, automatic])
+}
+
+/// One discount given. Voided when the booking or order falls through.
+model PromoUse {
+  id        String         @id @default(cuid())
+  promoId   String
+  promo     Promo          @relation(fields: [promoId], references: [id])
+  userId    String
+  user      User           @relation(fields: [userId], references: [id])
+  bookingId String?        @unique
+  booking   Booking?       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  orderId   String?        @unique
+  order     MaterialOrder? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount    Int // NPR
+  voided    Boolean        @default(false)
+  /// When Buildom covered it for the worker or shop.
+  paidOutAt DateTime?
+  createdAt DateTime       @default(now())
+
+  @@index([promoId, voided])
+  @@index([userId])
+}
+
+/// A worker or shop someone saved. Exactly one of the two is set.
+model Favourite {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workerId  String?
+  worker    WorkerProfile? @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  shopId    String?
+  shop      Shop?          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now())
+
+  @@unique([userId, workerId])
+  @@unique([userId, shopId])
+}
+
+// ---------- what staff write for the apps (packages/shared/src/domain/content.ts) ----------
+
+/// Changed wording. Anything not here uses the built-in text.
+model TextOverride {
+  key         String
+  locale      String
+  value       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@id([key, locale])
+}
+
+/// Material categories, project types and payment methods.
+model ListItem {
+  id        String  @id @default(cuid())
+  list      String // MATERIAL | PROJECT_TYPE | PAYMENT_METHOD
+  key       String
+  nameEn    String
+  nameNe    String
+  icon      String  @default("ellipsis-horizontal")
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+  /// Project types: [{ en, ne }]
+  stages    Json    @default("[]")
+
+  @@unique([list, key])
+}
+
+model Faq {
+  id         String   @id @default(cuid())
+  questionEn String
+  questionNe String
+  answerEn   String
+  answerNe   String
+  audience   Audience @default(ALL)
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0)
+}
+
+/// Terms, privacy and any other page. Plain text with "# headings" and "- lists".
+model Page {
+  slug      String   @id
+  titleEn   String
+  titleNe   String
+  bodyEn    String   @default("")
+  bodyNe    String   @default("")
+  published Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model Banner {
+  id        String    @id @default(cuid())
+  titleEn   String
+  titleNe   String
+  textEn    String    @default("")
+  textNe    String    @default("")
+  imageKey  String?
+  link      String    @default("")
+  audience  Audience  @default(ALL)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  active    Boolean   @default(true)
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+}
+
+model Announcement {
+  id         String    @id @default(cuid())
+  titleEn    String
+  titleNe    String
+  bodyEn     String
+  bodyNe     String
+  audience   Audience
+  city       String?
+  push       Boolean   @default(false)
+  sms        Boolean   @default(false)
+  email      Boolean   @default(false)
+  recipients Int       @default(0)
+  /// How many have been handled so far.
+  sent       Int       @default(0)
+  sentById   String?
+  finishedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+/// A set of permissions (packages/shared/src/domain/permissions.ts) for staff who are not administrators.
+model StaffRole {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  permissions String[]
+  createdAt   DateTime @default(now())
+
+  users User[]
 }
 
 // ---------- support & operations ----------
@@ -858,7 +1098,8 @@ model Delivery {
 
 /// Business rules changed from the admin panel. Definitions and defaults are in
 /// packages/shared/src/domain/settings.ts; only overrides are stored.
-/// Keys starting with "channel." hold push, SMS and email settings (channels.ts).
+/// Keys starting with "channel." hold push, SMS and email settings (channels.ts), "gateway." hold
+/// eSewa and Khalti (gateways.ts), and "brand" the logo, colours and contact details (content.ts).
 model AppSetting {
   key         String   @id
   value       Json

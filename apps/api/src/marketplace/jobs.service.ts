@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { CreateJobInput, CreateQuoteInput } from '@buildom/shared';
-import type { AuthUser } from '../common/auth.decorators';
+import { may, type AuthUser } from '../common/auth.decorators';
 import { NotificationsService, StorageService } from '../common/common.module';
 import { badRequest, conflict, forbidden, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
@@ -167,7 +167,7 @@ export class JobsService {
     if (!found) throw notFound('Job');
     // Bookings on the job are for the customer and staff only.
     const { bookings, ...job } = found;
-    if (user.role === 'ADMIN' || user.role === 'OPS' || job.customerId === user.id) return { ...this.present(job), bookings };
+    if (may(user, 'work.view') || job.customerId === user.id) return { ...this.present(job), bookings };
     if (user.role === 'WORKER') {
       const w = await this.prisma.workerProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
       const visible =

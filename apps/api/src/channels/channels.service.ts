@@ -9,15 +9,14 @@ import {
   groupOf,
   translate,
   type Channel,
-  type ChannelDefinition,
   type ChannelRoutes,
   type Locale,
 } from '@buildom/shared';
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { createTransport } from 'nodemailer';
 import { config } from '../config';
 import { badRequest } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
+import { nextService, openService, viewService, type LoadedService, type StoredService } from '../common/secrets';
 import { parseGoogleServices, parseServiceAccount, sendPush, type FirebaseApp } from './firebase';
 
 const CACHE_MS = 30_000;
@@ -25,45 +24,11 @@ const DAY_MS = 86_400_000;
 const TIMEOUT_MS = 10_000;
 const ROUTES_KEY = 'channel.routes';
 
-interface Stored {
-  enabled: boolean;
-  values: Record<string, string>;
-  secrets: Record<string, string>;
-}
-interface Loaded {
-  enabled: boolean;
-  /** Everything required is filled in and readable. */
-  ready: boolean;
-  /** Secrets included. Never return this from an endpoint. */
-  values: Record<string, string>;
-}
 export interface Update {
   event: string;
   params?: Record<string, string | number>;
   entityType?: string;
   entityId?: string;
-}
-
-// ---------- secrets at rest ----------
-
-const KEY = Buffer.from(hkdfSync('sha256', config.jwtRefreshSecret, '', 'buildom-channel-secrets', 32));
-
-function encrypt(text: string): string {
-  const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', KEY, iv);
-  const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
-  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64');
-}
-/** Null when it was saved under another server secret; staff then have to enter it again. */
-function decrypt(stored: string): string | null {
-  try {
-    const b = Buffer.from(stored, 'base64');
-    const d = createDecipheriv('aes-256-gcm', KEY, b.subarray(0, 12), { authTagLength: 16 });
-    d.setAuthTag(b.subarray(12, 28));
-    return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
-  } catch {
-    return null;
-  }
 }
 
 const maskPhone = (p: string) => p.replace(/^(\+977)?(\d{2})\d+(\d{3})$/, '$2•••••$3');
@@ -79,7 +44,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 @Injectable()
 export class ChannelsService {
   private readonly logger = new Logger('Channels');
-  private cache: { at: number; channels: Record<Channel, Loaded>; routes: ChannelRoutes } | null = null;
+  private cache: { at: number; channels: Record<Channel, LoadedService>; routes: ChannelRoutes } | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -89,7 +54,7 @@ export class ChannelsService {
     if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache;
     const rows = await this.prisma.appSetting.findMany({ where: { key: { startsWith: 'channel.' } } });
     const byKey = new Map(rows.map((r) => [r.key, r.value]));
-    const channels = Object.fromEntries(CHANNELS.map((c) => [c, this.open(c, byKey.get(`channel.${c}`) as Stored | undefined)])) as Record<Channel, Loaded>;
+    const channels = Object.fromEntries(CHANNELS.map((c) => [c, openService(CHANNEL_DEFS[c].fields, byKey.get(`channel.${c}`) as StoredService | undefined)])) as Record<Channel, LoadedService>;
     const routes = defaultRoutes();
     const saved = byKey.get(ROUTES_KEY) as Partial<ChannelRoutes> | undefined;
     for (const g of UPDATE_GROUP_KEYS) Object.assign(routes[g], saved?.[g]);
@@ -97,55 +62,20 @@ export class ChannelsService {
     return this.cache;
   }
 
-  private open(channel: Channel, s: Stored | undefined): Loaded {
-    const def: ChannelDefinition = CHANNEL_DEFS[channel];
-    const values: Record<string, string> = {};
-    for (const [k, f] of Object.entries(def.fields)) {
-      const v = f.secret ? (s?.secrets[k] ? decrypt(s.secrets[k]) : null) : s?.values[k];
-      if (v) values[k] = v;
-      else if (f.default !== undefined) values[k] = f.default;
-    }
-    return { enabled: s?.enabled ?? false, ready: Object.entries(def.fields).every(([k, f]) => !f.required || values[k]), values };
-  }
-
   /** For the panel. Secrets are only reported as present or not. */
   async view() {
     const { channels, routes } = await this.load();
     return {
-      channels: Object.fromEntries(
-        CHANNELS.map((c) => {
-          const { enabled, ready, values } = channels[c];
-          const fields: Record<string, { value?: string; saved: boolean }> = {};
-          for (const [k, f] of Object.entries(CHANNEL_DEFS[c].fields as ChannelDefinition['fields'])) {
-            fields[k] = f.secret ? { saved: !!values[k] } : { value: values[k] ?? '', saved: !!values[k] };
-          }
-          return [c, { enabled, ready, fields }];
-        }),
-      ),
+      channels: Object.fromEntries(CHANNELS.map((c) => [c, viewService(CHANNEL_DEFS[c].fields, channels[c])])),
       routes,
     };
   }
 
-  /** An empty secret keeps the saved one, since the panel never shows it. */
   async save(channel: Channel, input: { enabled: boolean; values: Record<string, string> }, staffId: string) {
-    const def: ChannelDefinition = CHANNEL_DEFS[channel];
     const key = `channel.${channel}`;
-    const old = ((await this.prisma.appSetting.findUnique({ where: { key } }))?.value ?? undefined) as Stored | undefined;
-    const next: Stored = { enabled: input.enabled, values: {}, secrets: { ...old?.secrets } };
-    for (const [k, f] of Object.entries(def.fields)) {
-      const v = (input.values[k] ?? '').trim();
-      if (f.type === 'number' && v && !/^\d{1,6}$/.test(v)) throw this.invalid(k, `${f.label} must be a whole number.`);
-      if (f.type === 'email' && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw this.invalid(k, `${f.label} must be an email address.`);
-      if (f.secret) {
-        if (v) next.secrets[k] = encrypt(v);
-      } else if (v) next.values[k] = v;
-    }
-    const opened = this.open(channel, next);
+    const old = ((await this.prisma.appSetting.findUnique({ where: { key } }))?.value ?? undefined) as StoredService | undefined;
+    const { next, opened } = nextService(CHANNEL_DEFS[channel].fields, old, input);
     if (channel === 'push') this.checkFirebase(opened.values);
-    if (next.enabled && !opened.ready) {
-      const missing = Object.entries(def.fields).find(([k, f]) => f.required && !opened.values[k])!;
-      throw this.invalid(missing[0], `Fill in ${missing[1].label} before turning this on.`);
-    }
     await this.store(key, next, staffId);
     return { was: old?.enabled ?? false, now: next.enabled };
   }
@@ -204,6 +134,11 @@ export class ChannelsService {
     return push.enabled && push.ready ? parseGoogleServices(push.values.googleServices) : null;
   }
 
+  async switchedOn(): Promise<Record<Channel, boolean>> {
+    const { channels } = await this.load();
+    return Object.fromEntries(CHANNELS.map((c) => [c, channels[c].enabled && channels[c].ready])) as Record<Channel, boolean>;
+  }
+
   // ---------- sending ----------
 
   /** Throws when the text could not be handed over. */
@@ -217,7 +152,8 @@ export class ChannelsService {
       const local = to.replace(/^\+977/, '');
       if (sms.enabled || event === 'test') {
         if (!sms.ready) throw new Error('Aakash SMS is not set up.');
-        await this.withinSmsLimit(Number(sms.values.dailyLimit));
+        // An announcement leaves a fifth of the limit, so people can still get their codes.
+        await this.withinSmsLimit(Math.floor(Number(sms.values.dailyLimit) * (event === 'announcement' ? 0.8 : 1)));
         await this.aakash(sms.values.authToken, local, text);
       } else await this.sparrow(local, text);
     });
@@ -278,7 +214,7 @@ export class ChannelsService {
           subject,
           text: [text, footer].filter(Boolean).join('\n\n'),
           html: `<div style="max-width:520px;margin:0 auto;padding:24px;font-family:Arial,sans-serif;color:#14213d;line-height:1.6">
-<p style="font-size:20px;font-weight:bold;margin:0 0 16px">Buildom</p>
+<p style="font-size:20px;font-weight:bold;margin:0 0 16px">${escapeHtml(translate(locale, 'common.appName'))}</p>
 <p style="font-size:17px;font-weight:bold;margin:0 0 8px">${escapeHtml(subject)}</p>
 <p style="margin:0 0 24px;white-space:pre-line">${escapeHtml(text)}</p>
 ${footer ? `<p style="font-size:12px;color:#667085;margin:0">${escapeHtml(footer)}</p>` : ''}</div>`,
@@ -324,13 +260,14 @@ ${footer ? `<p style="font-size:12px;color:#667085;margin:0">${escapeHtml(footer
     await write(true);
   }
 
-  /** Sends one in-app notification out through the channels staff chose for it. Never throws. */
-  async deliver(userId: string, u: Update): Promise<void> {
+  /** Sends one in-app notification out through the channels staff chose for it, or through `chosen`. Never throws. */
+  async deliver(userId: string, u: Update, chosen?: Record<Channel, boolean>): Promise<void> {
     try {
       const { channels, routes } = await this.load();
       const group = groupOf(u.event);
-      if (!group) return;
-      const on = (c: Channel) => channels[c].enabled && channels[c].ready && routes[group][c];
+      const use = chosen ?? (group && routes[group]);
+      if (!use) return;
+      const on = (c: Channel) => channels[c].enabled && channels[c].ready && use[c];
       if (!CHANNELS.some(on)) return;
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
@@ -343,7 +280,7 @@ ${footer ? `<p style="font-size:12px;color:#667085;margin:0">${escapeHtml(footer
       const data: Record<string, string> = { ...(u.entityType ? { entityType: u.entityType } : {}), ...(u.entityId ? { entityId: u.entityId } : {}) };
       await Promise.allSettled([
         on('push') ? this.sendPushTo(user, { title, body, data, ...(group === 'messages' && u.entityId ? { tag: `chat-${u.entityId}` } : {}) }, u.event) : null,
-        on('sms') ? this.sendSms(user.phone, `Buildom: ${title}. ${body}`.slice(0, 300), u.event) : null,
+        on('sms') ? this.sendSms(user.phone, `${translate(locale, 'common.appName')}: ${title}. ${body}`.slice(0, 300), u.event) : null,
         on('email') && user.email && user.emailVerifiedAt && user.emailUpdates ? this.sendEmail(user.email, title, body, u.event, locale) : null,
       ]);
     } catch (e) {

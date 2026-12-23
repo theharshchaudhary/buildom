@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
-import { CHANNELS, UPDATE_GROUP_KEYS, normalizePhone, type Channel, type ChannelRoutes } from '@buildom/shared';
+import { CHANNELS, UPDATE_GROUP_KEYS, normalizePhone, translate, type Channel, type ChannelRoutes } from '@buildom/shared';
 import { z } from 'zod';
-import { CurrentUser, Roles, type AuthUser } from '../common/auth.decorators';
+import { Can, CurrentUser, type AuthUser } from '../common/auth.decorators';
 import { ActivityService } from '../common/common.module';
 import { badRequest, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
@@ -18,8 +18,8 @@ const logQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-/** Settings, Notifications in the admin panel. These hold credentials, so only administrators get in. */
-@Roles('ADMIN')
+/** Settings, Notifications in the admin panel. These hold credentials. */
+@Can('integrations')
 @Controller('admin/channels')
 export class ChannelsController {
   constructor(
@@ -65,11 +65,11 @@ export class ChannelsController {
   @HttpCode(200)
   async test(@Param('channel') name: string, @Body(zod(testSchema)) { to }: z.infer<typeof testSchema>) {
     const channel = this.known(name);
-    const text = 'This is a test from the Buildom admin panel.';
+    const text = `This is a test from the ${translate('en', 'common.appName')} admin panel.`;
     try {
       if (channel === 'email') {
         if (!z.string().email().safeParse(to).success) throw new Error('Enter an email address.');
-        await this.channels.sendEmail(to, 'Buildom test', text, 'test');
+        await this.channels.sendEmail(to, `${translate('en', 'common.appName')} test`, text, 'test');
       } else {
         const phone = normalizePhone(to);
         if (!phone) throw new Error('Enter a Nepal mobile number.');
@@ -77,7 +77,7 @@ export class ChannelsController {
         else {
           const user = await this.prisma.user.findUnique({ where: { phone }, select: { id: true, fullName: true } });
           if (!user) throw new Error('Nobody has an account with that number.');
-          const reached = await this.channels.sendPushTo(user, { title: 'Buildom test', body: text }, 'test');
+          const reached = await this.channels.sendPushTo(user, { title: `${translate('en', 'common.appName')} test`, body: text }, 'test');
           if (!reached) throw new Error(`${user.fullName} is not logged in on a phone that allows notifications.`);
         }
       }

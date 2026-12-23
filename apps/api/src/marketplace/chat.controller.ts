@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { messageSchema } from '@buildom/shared';
 import { z } from 'zod';
-import { CurrentUser, type AuthUser } from '../common/auth.decorators';
+import { CurrentUser, isStaff as staff, may, type AuthUser } from '../common/auth.decorators';
 import { ActivityService, NotificationsService } from '../common/common.module';
-import { conflict, notFound } from '../common/errors';
+import { conflict, forbidden, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
 
@@ -102,7 +102,8 @@ export class ChatController {
   }
 
   private thread(u: AuthUser, what: string, people: [string, string], t: Omit<Thread, 'people' | 'isStaff'>): Thread {
-    const isStaff = u.role === 'ADMIN' || u.role === 'OPS';
+    const isStaff = staff(u);
+    if (isStaff && !may(u, 'messages.read')) throw forbidden('NO_PERMISSION');
     if (!isStaff && !people.includes(u.id)) throw notFound(what);
     return { ...t, people, isStaff };
   }
