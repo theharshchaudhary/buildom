@@ -8,7 +8,7 @@ import { API, ADMIN_PHONE, ADMIN_PASSWORD, randomPhone, noonIn, call, signup, PN
 
 test('Phase 1 marketplace flow', async (t) => {
   const categories = (await call('GET', '/categories')).data;
-  assert.equal(categories.length, 8, 'only the 8 MVP categories are active');
+  assert.equal(categories.length, 11, 'the 8 trades and 3 professional services are active');
   const plumbing = categories.find((c) => c.slug === 'plumbing');
   assert.equal(plumbing.nameNe, 'प्लम्बिङ', 'Nepali text survives the database round trip');
 

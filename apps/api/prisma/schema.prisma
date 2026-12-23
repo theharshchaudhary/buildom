@@ -47,6 +47,34 @@ enum DocumentType {
   DRIVING_LICENSE
   SKILL_CERTIFICATE
   REFERENCE_LETTER
+  PROFESSIONAL_LICENSE
+  BUSINESS_REGISTRATION
+  OTHER
+}
+
+enum ProviderType {
+  INDIVIDUAL
+  CONTRACTOR
+  ENGINEER
+  ARCHITECT
+}
+
+enum ProjectType {
+  NEW_BUILD
+  RENOVATION
+  INTERIOR
+  OTHER
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  DONE
+}
+
+enum ExpenseKind {
+  MATERIAL
+  LABOUR
   OTHER
 }
 
@@ -147,6 +175,7 @@ model User {
   workerProfile   WorkerProfile?
   refreshTokens   RefreshToken[]
   jobs            Job[]           @relation("CustomerJobs")
+  projects        Project[]
   customerBookings Booking[]      @relation("CustomerBookings")
   reviewsWritten  Review[]        @relation("ReviewAuthor")
   complaints      Complaint[]     @relation("ComplaintAuthor")
@@ -228,6 +257,10 @@ model WorkerProfile {
   id                 String             @id @default(cuid())
   userId             String             @unique
   user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  providerType       ProviderType       @default(INDIVIDUAL)
+  companyName        String?
+  teamSize           Int?
+  licenseNo          String? // professional council or company registration number
   bio                String?
   dateOfBirth        DateTime?
   experienceYears    Int                @default(0)
@@ -331,6 +364,8 @@ model Job {
   // set for direct requests to one provider; null = open marketplace posting
   targetWorkerId    String?
   targetWorker      WorkerProfile? @relation("TargetWorker", fields: [targetWorkerId], references: [id])
+  projectId         String?
+  project           Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
   status            JobStatus     @default(OPEN)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
@@ -340,6 +375,7 @@ model Job {
 
   @@index([status, categoryId])
   @@index([customerId])
+  @@index([projectId])
 }
 
 model Quote {
@@ -476,6 +512,69 @@ model Review {
   createdAt       DateTime @default(now())
 
   @@index([workerId])
+}
+
+// ---------- projects ----------
+
+/// A customer's building project. Jobs posted for it are linked; payments on them count as spending.
+model Project {
+  id          String        @id @default(cuid())
+  customerId  String
+  customer    User          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name        String
+  type        ProjectType
+  status      ProjectStatus @default(PLANNING)
+  addressText String?
+  areaSqft    Int?
+  budget      Int? // NPR
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  stages   ProjectStage[]
+  items    ProjectItem[]
+  expenses ProjectExpense[]
+  jobs     Job[]
+
+  @@index([customerId, updatedAt])
+}
+
+model ProjectStage {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// A key from DEFAULT_STAGES, or a name the customer typed.
+  name      String
+  done      Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  @@index([projectId])
+}
+
+/// One line of the estimate.
+model ProjectItem {
+  id        String      @id @default(cuid())
+  projectId String
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind      ExpenseKind
+  name      String
+  unit      String
+  quantity  Float
+  rate      Int // NPR per unit
+  createdAt DateTime    @default(now())
+
+  @@index([projectId])
+}
+
+model ProjectExpense {
+  id        String      @id @default(cuid())
+  projectId String
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind      ExpenseKind
+  title     String
+  amount    Int
+  spentAt   DateTime    @default(now())
+
+  @@index([projectId])
 }
 
 // ---------- support & operations ----------

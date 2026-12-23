@@ -28,6 +28,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       title: 'Marketplace',
       items: [
         { href: '/admin/jobs', label: 'Jobs', icon: 'job' },
+        { href: '/admin/projects', label: 'Projects', icon: 'project' },
         { href: '/admin/users', label: 'People', icon: 'people' },
         { href: '/admin/categories', label: 'Services', icon: 'service' },
         { href: '/admin/reviews', label: 'Reviews', icon: 'review' },

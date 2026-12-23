@@ -17,14 +17,16 @@ export default function ProviderProfile() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: p.fullName }} />
+      <Stack.Screen options={{ title: p.companyName ?? p.fullName }} />
       <Card>
         <Row gap={spacing.lg}>
-          <Avatar uri={mediaUrl(p.avatarUrl)} name={p.fullName} size={72} />
+          <Avatar uri={mediaUrl(p.avatarUrl)} name={p.companyName ?? p.fullName} size={72} />
           <View style={{ flex: 1, gap: spacing.xs }}>
-            <Text variant="h2">{p.fullName}</Text>
+            <Text variant="h2">{p.companyName ?? p.fullName}</Text>
+            {p.companyName ? <Text>{p.fullName}</Text> : null}
             <Text color={colors.textMuted}>{p.categories.map(name).join(', ')}</Text>
             <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
+              {p.providerType && p.providerType !== 'INDIVIDUAL' ? <Badge label={t(`provider.type.${p.providerType}`)} tone="accent" /> : null}
               <VerificationBadge level={p.verificationLevel} />
               <Badge label={t(p.isAvailable ? 'provider.available' : 'provider.unavailable')} tone={p.isAvailable ? 'success' : 'neutral'} />
               {p.acceptsEmergency ? <Badge label={t('provider.takesEmergency')} tone="danger" icon="flash" /> : null}
@@ -75,6 +77,8 @@ export default function ProviderProfile() {
             {p.city ?? '–'} · {t('common.km', { value: p.serviceRadiusKm })}
           </Text>
         </Row>
+        {p.teamSize ? <Fact label={t('worker.teamSize')} value={String(p.teamSize)} /> : null}
+        {p.licenseNo ? <Fact label={t(p.providerType === 'CONTRACTOR' ? 'worker.registrationNo' : 'worker.licenseNo')} value={p.licenseNo} /> : null}
         {p.bio ? <Text style={{ marginTop: spacing.sm }}>{p.bio}</Text> : null}
         {p.specializations.length ? (
           <Row gap={spacing.xs} style={{ flexWrap: 'wrap', marginTop: spacing.xs }}>
@@ -142,5 +146,14 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
         {label}
       </Text>
     </View>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <Row style={{ justifyContent: 'space-between' }}>
+      <Text color={colors.textMuted}>{label}</Text>
+      <Text variant="bodyStrong">{value}</Text>
+    </Row>
   );
 }

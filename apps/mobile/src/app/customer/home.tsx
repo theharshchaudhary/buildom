@@ -15,6 +15,12 @@ import { NotificationBell } from '../../ui/NotificationBell';
 import { ProviderCardView } from '../../ui/ProviderCardView';
 import { Card, Row, Text, colors, radius, shadows, spacing, type IconName } from '../../ui';
 
+const PROFESSIONALS = [
+  { type: 'CONTRACTOR', icon: 'business-outline' },
+  { type: 'ENGINEER', icon: 'calculator-outline' },
+  { type: 'ARCHITECT', icon: 'easel-outline' },
+] as const;
+
 /** Customer home: Build / Fix / Manage, service categories, top-rated nearby, active bookings. */
 export default function Home() {
   const { user } = useAuth();
@@ -73,7 +79,7 @@ export default function Home() {
           <Row gap={spacing.md} style={{ alignItems: 'stretch' }}>
             <EntryCard icon="business-outline" title={t('home.build')} hint={t('home.buildHint')} onPress={() => router.push({ pathname: '/post-job', params: { kind: 'build' } })} />
             <EntryCard icon="construct" title={t('home.fix')} hint={t('home.fixHint')} highlight onPress={() => router.push('/post-job')} />
-            <EntryCard icon="clipboard-outline" title={t('home.manage')} hint={t('home.manageHint')} onPress={() => router.push('/customer/jobs')} />
+            <EntryCard icon="clipboard-outline" title={t('home.manage')} hint={t('home.manageHint')} onPress={() => router.push('/projects')} />
           </Row>
 
           {/* Post a job */}
@@ -112,6 +118,21 @@ export default function Home() {
                 </Pressable>
               ))}
             </View>
+          </View>
+
+          {/* Contractors, engineers, architects */}
+          <View style={{ gap: spacing.md }}>
+            <Text variant="h2">{t('home.professionals')}</Text>
+            <Row gap={spacing.md} style={{ alignItems: 'stretch' }}>
+              {PROFESSIONALS.map((p) => (
+                <Pressable key={p.type} style={styles.pro} accessibilityRole="button" onPress={() => router.push({ pathname: '/search', params: { type: p.type } })}>
+                  <Ionicons name={p.icon} size={24} color={colors.primary} />
+                  <Text variant="label" style={{ textAlign: 'center' }}>
+                    {t(`home.${p.type}`)}
+                  </Text>
+                </Pressable>
+              ))}
+            </Row>
           </View>
 
           {/* Top rated */}
@@ -217,6 +238,7 @@ const styles = StyleSheet.create({
     minHeight: 112,
     ...shadows.card,
   },
+  pro: { flex: 1, alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg, paddingHorizontal: spacing.xs, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg },
   cat: { width: '25%', alignItems: 'center', gap: spacing.xs, paddingHorizontal: 2 },
   catIcon: {

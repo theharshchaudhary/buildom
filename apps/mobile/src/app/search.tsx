@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { PROVIDER_TYPES, type ProviderType } from '@buildom/shared';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
@@ -20,11 +21,12 @@ const SORT_LABEL: Record<string, { en: string; ne: string }> = {
 
 /** Worker search with category chips, sort and quick filters (req. 3.4). */
 export default function Search() {
-  const params = useLocalSearchParams<{ categoryId?: string }>();
+  const params = useLocalSearchParams<{ categoryId?: string; type?: ProviderType }>();
   const { t, name, locale } = useI18n();
   const { coords } = useLocation();
   const categories = useCategories();
   const [categoryId, setCategoryId] = useState(params.categoryId);
+  const [type, setType] = useState(params.type);
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<NonNullable<ProviderQuery['sort']>>('best');
@@ -38,6 +40,7 @@ export default function Search() {
   }, [text]);
 
   const results = useProviders({
+    type,
     categoryId,
     q: q || undefined,
     sort: sort === 'distance' && !coords ? 'best' : sort,
@@ -50,7 +53,7 @@ export default function Search() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen options={{ title: t('common.search') }} />
       <View style={{ paddingHorizontal: spacing.xl, gap: spacing.md, paddingBottom: spacing.md }}>
-        <TextField value={text} onChangeText={setText} placeholder={t('home.searchPlaceholder')} autoFocus={!categoryId} returnKeyType="search" />
+        <TextField value={text} onChangeText={setText} placeholder={t('home.searchPlaceholder')} autoFocus={!categoryId && !type} returnKeyType="search" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
           <Chip label={t('common.all')} active={!categoryId} onPress={() => setCategoryId(undefined)} />
           {(categories.data ?? []).map((c) => (
@@ -60,6 +63,9 @@ export default function Search() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
           {SORTS.filter((s) => s !== 'distance' || coords).map((s) => (
             <Chip key={s} label={SORT_LABEL[s][locale]} active={sort === s} onPress={() => setSort(s)} icon="swap-vertical" />
+          ))}
+          {PROVIDER_TYPES.slice(1).map((x) => (
+            <Chip key={x} label={t(`provider.type.${x}`)} active={type === x} onPress={() => setType(type === x ? undefined : x)} />
           ))}
           <Chip label={t('provider.available')} active={availableOnly} onPress={() => setAvailableOnly((v) => !v)} icon="time-outline" />
           <Chip label={t('provider.level3')} active={verifiedOnly} onPress={() => setVerifiedOnly((v) => !v)} icon="shield-checkmark-outline" />

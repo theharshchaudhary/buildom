@@ -40,7 +40,7 @@ export class PublicConfigController {
   @Public()
   @Get()
   async read() {
-    const { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen } = await this.settings.all();
-    return { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen };
+    const { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium } = await this.settings.all();
+    return { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium };
   }
 }

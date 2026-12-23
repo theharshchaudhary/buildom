@@ -25,6 +25,7 @@ type JobLocationInput = Pick<
   | 'estimatedDuration'
   | 'budgetMin'
   | 'budgetMax'
+  | 'projectId'
 >;
 
 @Injectable()
@@ -41,6 +42,10 @@ export class JobsService {
   async resolveJobData(customerId: string, input: JobLocationInput): Promise<Prisma.JobUncheckedCreateInput> {
     const category = await this.prisma.serviceCategory.findFirst({ where: { id: input.categoryId, active: true } });
     if (!category) throw badRequest('BAD_CATEGORY');
+
+    if (input.projectId && !(await this.prisma.project.findFirst({ where: { id: input.projectId, customerId }, select: { id: true } }))) {
+      throw notFound('Project');
+    }
 
     let { addressText, lat, lng } = input;
     if (input.addressId) {
@@ -64,6 +69,7 @@ export class JobsService {
       estimatedDuration: input.estimatedDuration,
       budgetMin: input.budgetMin,
       budgetMax: input.budgetMax,
+      projectId: input.projectId,
     };
   }
 

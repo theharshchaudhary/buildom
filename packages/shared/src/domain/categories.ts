@@ -36,4 +36,11 @@ export const EXPANSION_CATEGORIES: CategorySeed[] = [
   { slug: 'internet-cctv', nameEn: 'Internet & CCTV', nameNe: 'इन्टरनेट तथा सीसीटीभी', icon: 'videocam-outline', active: false },
 ];
 
-export const ALL_CATEGORY_SEEDS = [...MVP_CATEGORIES, ...EXPANSION_CATEGORIES];
+/** Whole-project work, for contractors, engineers and architects. */
+export const PROFESSIONAL_CATEGORIES: CategorySeed[] = [
+  { slug: 'building-contractor', nameEn: 'House building', nameNe: 'घर निर्माण', icon: 'business-outline', active: true },
+  { slug: 'engineering', nameEn: 'Engineering', nameNe: 'इन्जिनियरिङ', icon: 'calculator-outline', active: true },
+  { slug: 'architecture', nameEn: 'House design', nameNe: 'घर डिजाइन', icon: 'easel-outline', active: true },
+];
+
+export const ALL_CATEGORY_SEEDS = [...MVP_CATEGORIES, ...EXPANSION_CATEGORIES, ...PROFESSIONAL_CATEGORIES];

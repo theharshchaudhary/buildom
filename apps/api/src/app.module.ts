@@ -17,6 +17,7 @@ import { ChatController } from './marketplace/chat.controller';
 import { JobsService } from './marketplace/jobs.service';
 import { MarketplaceController } from './marketplace/marketplace.controller';
 import { PaymentsController } from './marketplace/payments.controller';
+import { ProjectsController } from './projects/projects.controller';
 import { PublicConfigController, SettingsController } from './settings/settings.controller';
 import { ComplaintsController } from './support/complaints.controller';
 import { UsersController } from './users/users.controller';
@@ -49,6 +50,7 @@ class HealthController {
     PublicConfigController,
     ChatController,
     PaymentsController,
+    ProjectsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

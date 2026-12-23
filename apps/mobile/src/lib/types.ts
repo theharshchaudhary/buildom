@@ -1,4 +1,4 @@
-import type { BookingAction, BookingStatus, Locale, PaymentMethod, PricingModel, Role } from '@buildom/shared';
+import type { BookingAction, BookingStatus, ExpenseKind, Locale, PaymentMethod, PricingModel, ProjectType, ProviderType, Role } from '@buildom/shared';
 
 /** Response shapes from the API (apps/api). Keep in step with the controllers. */
 
@@ -35,6 +35,9 @@ export interface Category {
 export interface ProviderCard {
   id: string;
   fullName: string;
+  /** Missing from older servers. */
+  providerType?: ProviderType;
+  companyName?: string | null;
   avatarUrl: string | null;
   categories: Pick<Category, 'id' | 'slug' | 'nameEn' | 'nameNe'>[];
   experienceYears: number;
@@ -191,4 +194,28 @@ export interface MyQuote {
   status: JobQuote['status'];
   createdAt: string;
   job: { id: string; title: string; status: JobStatus; category: { nameEn: string; nameNe: string } };
+}
+
+interface ProjectBase {
+  id: string;
+  name: string;
+  type: ProjectType;
+  status: 'PLANNING' | 'ACTIVE' | 'DONE';
+  addressText: string | null;
+  areaSqft: number | null;
+  budget: number | null;
+  estimate: number;
+  paidToWorkers: number;
+  spent: number;
+}
+export interface ProjectSummary extends ProjectBase {
+  stagesDone: number;
+  stageCount: number;
+  jobCount: number;
+}
+export interface ProjectDetail extends ProjectBase {
+  stages: { id: string; name: string; done: boolean }[];
+  items: { id: string; kind: ExpenseKind; name: string; unit: string; quantity: number; rate: number }[];
+  expenses: { id: string; kind: ExpenseKind; title: string; amount: number; spentAt: string }[];
+  jobs: (Pick<Job, 'id' | 'title' | 'status' | 'addressText' | 'budgetMin' | 'budgetMax' | 'createdAt' | 'category'>)[];
 }

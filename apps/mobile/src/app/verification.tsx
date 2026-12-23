@@ -11,7 +11,7 @@ import { Chip } from '../ui/Chip';
 import { VerificationStatusCard } from '../ui/VerificationStatusCard';
 import { Badge, Button, Card, ErrorBanner, Row, Screen, Text, colors, spacing } from '../ui';
 
-const DOC_TYPES = ['CITIZENSHIP', 'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENSE', 'SKILL_CERTIFICATE', 'REFERENCE_LETTER'] as const;
+const DOC_TYPES = ['CITIZENSHIP', 'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENSE', 'SKILL_CERTIFICATE', 'REFERENCE_LETTER', 'PROFESSIONAL_LICENSE', 'BUSINESS_REGISTRATION'] as const;
 const ID_TYPES = ['CITIZENSHIP', 'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENSE'];
 
 /** Worker uploads identity and skill documents, then sends the profile for review (req. 5.2). */

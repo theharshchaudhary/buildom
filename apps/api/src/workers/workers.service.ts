@@ -13,6 +13,8 @@ const SEARCH_CANDIDATE_CAP = 500;
 
 const cardSelect = {
   id: true,
+  providerType: true,
+  companyName: true,
   experienceYears: true,
   hourlyRate: true,
   halfDayRate: true,
@@ -45,6 +47,8 @@ export class WorkersService {
     return {
       id: w.id,
       fullName: w.user.fullName,
+      providerType: w.providerType,
+      companyName: w.companyName,
       avatarUrl: this.storage.publicUrl(w.user.avatarKey),
       categories: w.skills.map((s) => s.category),
       experienceYears: w.experienceYears,
@@ -72,6 +76,7 @@ export class WorkersService {
     const where: Prisma.WorkerProfileWhereInput = {
       verificationLevel: { gte: f.verifiedOnly ? 3 : MIN_SEARCHABLE_LEVEL },
       user: { status: 'ACTIVE' },
+      ...(f.type ? { providerType: f.type } : {}),
       ...(f.categoryId ? { skills: { some: { categoryId: f.categoryId } } } : {}),
       ...(f.minRating !== undefined ? { ratingAvg: { gte: f.minRating } } : {}),
       ...(f.minExperience !== undefined ? { experienceYears: { gte: f.minExperience } } : {}),
@@ -81,6 +86,7 @@ export class WorkersService {
     if (f.q) {
       where.OR = [
         { user: { fullName: { contains: f.q, mode: 'insensitive' } } },
+        { companyName: { contains: f.q, mode: 'insensitive' } },
         { specializations: { has: f.q } },
         { skills: { some: { category: { nameEn: { contains: f.q, mode: 'insensitive' } } } } },
         { skills: { some: { category: { nameNe: { contains: f.q } } } } },
@@ -157,6 +163,8 @@ export class WorkersService {
       where: { id, user: { status: 'ACTIVE' }, verificationLevel: { gte: MIN_SEARCHABLE_LEVEL } },
       select: {
         ...cardSelect,
+        teamSize: true,
+        licenseNo: true,
         bio: true,
         specializations: true,
         workDays: true,
@@ -170,6 +178,9 @@ export class WorkersService {
     return {
       ...this.toCard(w),
       bio: w.bio,
+      teamSize: w.teamSize,
+      // Shown once staff have checked it.
+      licenseNo: w.verificationLevel >= 3 ? w.licenseNo : null,
       workDays: w.workDays,
       workStartHour: w.workStartHour,
       workEndHour: w.workEndHour,
@@ -252,9 +263,15 @@ export class WorkersService {
     const valid = await this.prisma.serviceCategory.count({ where: { id: { in: categoryIds }, active: true } });
     if (valid !== new Set(categoryIds).size) throw badRequest('BAD_CATEGORY', 'errors.pickOneSkill');
 
-    const profile = await this.prisma.workerProfile.findUniqueOrThrow({ where: { userId }, select: { id: true } });
+    const profile = await this.prisma.workerProfile.findUniqueOrThrow({ where: { userId } });
+    // Staff checked the old licence and business, so a changed one goes back to them. Identity stays verified.
+    const claims = ['providerType', 'companyName', 'licenseNo'] as const;
+    const recheck = profile.verificationLevel > 2 && claims.some((k) => fields[k] !== undefined && fields[k] !== profile[k]);
     await this.prisma.$transaction([
-      this.prisma.workerProfile.update({ where: { id: profile.id }, data: fields }),
+      this.prisma.workerProfile.update({
+        where: { id: profile.id },
+        data: { ...fields, ...(recheck ? { verificationLevel: 2, verificationStatus: 'PENDING' as const } : {}) },
+      }),
       this.prisma.workerSkill.deleteMany({ where: { workerId: profile.id } }),
       this.prisma.workerSkill.createMany({
         data: [...new Set(categoryIds)].map((categoryId) => ({ workerId: profile.id, categoryId })),

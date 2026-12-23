@@ -1,4 +1,4 @@
-import { workerProfileSchema } from '@buildom/shared';
+import { PROVIDER_TYPES, workerProfileSchema, type ProviderType } from '@buildom/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -23,6 +23,10 @@ export default function WorkProfile() {
   const self = useWorkerSelf();
   const location = useLocation();
 
+  const [providerType, setProviderType] = useState<ProviderType>('INDIVIDUAL');
+  const [company, setCompany] = useState('');
+  const [team, setTeam] = useState('');
+  const [license, setLicense] = useState('');
   const [skills, setSkills] = useState<string[]>([]);
   const [experience, setExperience] = useState('');
   const [specs, setSpecs] = useState('');
@@ -45,6 +49,10 @@ export default function WorkProfile() {
   useEffect(() => {
     const p = self.data;
     if (!p || loaded) return;
+    setProviderType(p.providerType ?? 'INDIVIDUAL');
+    setCompany(p.companyName ?? '');
+    setTeam(p.teamSize ? String(p.teamSize) : '');
+    setLicense(p.licenseNo ?? '');
     setSkills(p.categoryIds);
     setExperience(p.experienceYears ? String(p.experienceYears) : '');
     setSpecs((p.specializations ?? []).join(', '));
@@ -67,10 +75,16 @@ export default function WorkProfile() {
 
   const toggle = (id: string) => setSkills((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
+  const professional = providerType !== 'INDIVIDUAL';
+
   const onSave = () =>
     submit(
       workerProfileSchema,
       {
+        providerType,
+        companyName: (professional && company.trim()) || null,
+        teamSize: providerType === 'CONTRACTOR' && team ? Number(team) : null,
+        licenseNo: (professional && license.trim()) || null,
         categoryIds: skills,
         experienceYears: experience ? Number(experience) : 0,
         specializations: specs.split(',').map((s) => s.trim()).filter(Boolean),
@@ -100,6 +114,33 @@ export default function WorkProfile() {
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title: t('worker.profileTitle') }} />
       <ErrorBanner message={formError} />
+
+      <View style={{ gap: spacing.sm }}>
+        <Text variant="label">{t('worker.iAm')}</Text>
+        <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
+          {PROVIDER_TYPES.map((x) => (
+            <Chip key={x} label={t(`provider.type.${x}`)} selected={providerType === x} onPress={() => setProviderType(x)} />
+          ))}
+        </Row>
+      </View>
+      {professional ? (
+        <>
+          <TextField label={t('worker.company')} placeholder={t('worker.companyPlaceholder')} value={company} onChangeText={setCompany} maxLength={100} error={fieldErrors.companyName} />
+          <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
+            <View style={{ flex: 2 }}>
+              <TextField label={t(providerType === 'CONTRACTOR' ? 'worker.registrationNo' : 'worker.licenseNo')} value={license} onChangeText={setLicense} maxLength={60} error={fieldErrors.licenseNo} />
+            </View>
+            {providerType === 'CONTRACTOR' ? (
+              <View style={{ flex: 1 }}>
+                <TextField label={t('worker.teamSize')} value={team} onChangeText={(v) => setTeam(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} error={fieldErrors.teamSize} />
+              </View>
+            ) : null}
+          </Row>
+          <Text variant="caption" color={colors.textMuted}>
+            {t('worker.licenseHint')}
+          </Text>
+        </>
+      ) : null}
 
       <View style={{ gap: spacing.sm }}>
         <Text variant="label">{t('worker.skills')}</Text>

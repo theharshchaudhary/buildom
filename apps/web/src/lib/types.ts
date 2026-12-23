@@ -120,6 +120,10 @@ export interface UserDetail {
   addresses: { id: string; label: string; line1: string; area: string | null; city: string }[];
   workerProfile: {
     id: string;
+    providerType: 'INDIVIDUAL' | 'CONTRACTOR' | 'ENGINEER' | 'ARCHITECT';
+    companyName: string | null;
+    teamSize: number | null;
+    licenseNo: string | null;
     bio: string | null;
     dateOfBirth: string | null;
     experienceYears: number;

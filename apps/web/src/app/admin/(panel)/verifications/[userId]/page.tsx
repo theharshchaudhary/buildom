@@ -60,6 +60,10 @@ export default async function ReviewWorkerPage({ params }: { params: Promise<{ u
           <Sheet title="What the worker told us">
             <dl className="divide-y divide-rule text-[15px]">
               {[
+                ['Works as', sentence(w.providerType === 'INDIVIDUAL' ? 'WORKER' : w.providerType)],
+                ...(w.companyName ? [['Company', w.companyName]] : []),
+                ...(w.licenseNo ? [['Licence no.', `${w.licenseNo} (check it against the certificate)`]] : []),
+                ...(w.teamSize ? [['Team size', String(w.teamSize)]] : []),
                 ['Mobile', phone(user.phone)],
                 ['Age', age !== null ? `${age} (born ${date(w.dateOfBirth)})` : 'Not given'],
                 ['Based in', w.city ? `${w.city}, works within ${w.serviceRadiusKm} km` : 'Not given'],

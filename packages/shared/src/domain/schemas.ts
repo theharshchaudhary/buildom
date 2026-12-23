@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ComplaintType, DocumentType, Locale } from './enums';
+import { ComplaintType, DocumentType, EXPENSE_KINDS, Locale, PROJECT_TYPES, PROVIDER_TYPES } from './enums';
 import { PricingModel } from './pricing';
 
 /**
@@ -108,6 +108,11 @@ export const addressSchema = z
 const workHour = z.number().int().min(0).max(24);
 
 export const workerProfileSchema = z.object({
+  /** Left out by older app versions, which means unchanged. */
+  providerType: z.enum(PROVIDER_TYPES).optional(),
+  companyName: z.string().trim().min(2).max(100).nullable().optional(),
+  teamSize: z.number().int().min(1).max(5000).nullable().optional(),
+  licenseNo: z.string().trim().min(2).max(60).nullable().optional(),
   bio: z.string().trim().max(1000).optional(),
   dateOfBirth: z.coerce.date().optional(),
   experienceYears: z.number().int().min(0).max(60),
@@ -145,6 +150,7 @@ export const verificationDocumentSchema = z.object({
 // ---------- search ----------
 
 export const providerSearchSchema = z.object({
+  type: z.enum(PROVIDER_TYPES).optional(),
   q: z.string().trim().max(100).optional(),
   categoryId: z.string().optional(),
   lat: z.coerce.number().min(-90).max(90).optional(),
@@ -175,6 +181,8 @@ const jobBaseSchema = z.object({
     estimatedDuration: z.string().trim().max(60).optional(),
     budgetMin: z.number().int().min(0).optional(),
     budgetMax: z.number().int().min(0).optional(),
+    /** One of the customer's own projects. */
+    projectId: z.string().optional(),
     /** Direct request to one provider instead of an open posting. */
     targetWorkerId: z.string().optional(),
   });
@@ -222,6 +230,33 @@ export const paymentSchema = z.object({
 });
 export const priceChangeSchema = z.object({ amount: rupees, reason: z.string().trim().max(500).optional() });
 
+// ---------- projects ----------
+
+const longName = z.string().trim().min(2, 'errors.titleTooShort').max(120);
+export const createProjectSchema = z.object({
+  name: longName,
+  type: z.enum(PROJECT_TYPES),
+  addressText: z.string().trim().max(250).optional(),
+  areaSqft: z.number().int().min(1).max(1_000_000).optional(),
+  budget: z.number().int().min(1).max(2_000_000_000).optional(),
+});
+export const updateProjectSchema = z.object({
+  name: longName.optional(),
+  status: z.enum(['PLANNING', 'ACTIVE', 'DONE']).optional(),
+  budget: z.number().int().min(1).max(2_000_000_000).nullable().optional(),
+});
+export const projectStageSchema = z.object({ name: longName, done: z.boolean() });
+export const projectItemSchema = z
+  .object({
+    kind: z.enum(EXPENSE_KINDS),
+    name: longName,
+    unit: z.string().trim().min(1, 'errors.required').max(20),
+    quantity: z.number().positive('errors.required').max(10_000_000),
+    rate: rupees,
+  })
+  .refine((i) => i.quantity * i.rate <= 2_000_000_000, { message: 'errors.tooLarge', path: ['quantity'] });
+export const projectExpenseSchema = z.object({ kind: z.enum(EXPENSE_KINDS), title: longName, amount: rupees });
+
 export const messageSchema = z.object({ body: z.string().trim().min(1, 'errors.required').max(2000) });
 
 export const bookingActionSchema = z.object({
@@ -253,6 +288,10 @@ export type ProviderSearchInput = z.infer<typeof providerSearchSchema>;
 export type CreateJobInput = z.infer<typeof createJobSchema>;
 export type CreateQuoteInput = z.infer<typeof createQuoteSchema>;
 export type DirectBookingInput = z.infer<typeof directBookingSchema>;
+export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
+export type ProjectItemInput = z.infer<typeof projectItemSchema>;
+export type ProjectExpenseInput = z.infer<typeof projectExpenseSchema>;
 export type PaymentInput = z.infer<typeof paymentSchema>;
 export type PriceChangeInput = z.infer<typeof priceChangeSchema>;
 export type ReviewInput = z.infer<typeof reviewSchema>;

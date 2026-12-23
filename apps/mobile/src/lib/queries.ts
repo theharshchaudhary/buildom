@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import type { ProviderType } from '@buildom/shared';
 import { api } from './api';
-import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MyQuote, Paged, ProviderCard, WorkerFeedJob } from './types';
+import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MyQuote, Paged, ProjectDetail, ProjectSummary, ProviderCard, WorkerFeedJob } from './types';
 
 /** How often open screens check for changes made by the other person. */
 export const LIVE_MS = 10_000;
@@ -10,6 +11,9 @@ export interface PublicConfig {
   emergencyResponseMinutes: number;
   providerResponseHours: number;
   signupsOpen: boolean;
+  buildCostBasic?: number;
+  buildCostStandard?: number;
+  buildCostPremium?: number;
 }
 export const usePublicConfig = () =>
   useQuery({ queryKey: ['config'], queryFn: () => api<PublicConfig>('GET', '/config', { auth: false }) });
@@ -18,6 +22,7 @@ export const useCategories = () =>
   useQuery({ queryKey: ['categories'], queryFn: () => api<Category[]>('GET', '/categories', { auth: false }), staleTime: 10 * 60_000 });
 
 export interface ProviderQuery {
+  type?: ProviderType;
   categoryId?: string;
   q?: string;
   lat?: number;
@@ -38,6 +43,8 @@ export interface ProviderProfile extends ProviderCard {
   workDays: number[];
   workStartHour: number;
   workEndHour: number;
+  teamSize?: number | null;
+  licenseNo?: string | null;
   bio: string | null;
   specializations: string[];
   portfolio: { id: string; title: string; description: string | null; mediaUrls: (string | null)[] }[];
@@ -59,6 +66,10 @@ export const useWorkerFeed = () =>
 
 export interface WorkerSelf {
   id: string;
+  providerType?: ProviderType;
+  companyName?: string | null;
+  teamSize?: number | null;
+  licenseNo?: string | null;
   verificationLevel: number;
   verificationStatus: 'NOT_SUBMITTED' | 'PENDING' | 'NEEDS_INFO' | 'APPROVED' | 'REJECTED';
   categoryIds: string[];
@@ -99,3 +110,5 @@ export const useJobQuotes = (id: string, enabled: boolean) =>
   useQuery({ queryKey: ['job-quotes', id], queryFn: () => api<JobQuote[]>('GET', `/jobs/${id}/quotes`), enabled, refetchInterval: LIVE_MS });
 export const useMyQuotes = (enabled = true) =>
   useQuery({ queryKey: ['my-quotes'], queryFn: () => api<MyQuote[]>('GET', '/worker/quotes'), enabled, refetchInterval: LIVE_MS });
+export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: () => api<ProjectSummary[]>('GET', '/projects') });
+export const useProject = (id: string) => useQuery({ queryKey: ['project', id], queryFn: () => api<ProjectDetail>('GET', `/projects/${id}`) });

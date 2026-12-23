@@ -11,12 +11,13 @@ export function ProviderCardView({ p, compact = false }: { p: ProviderCard; comp
   return (
     <Card onPress={() => router.push({ pathname: '/provider/[id]', params: { id: p.id } })} style={compact ? { width: 220 } : undefined}>
       <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
-        <Avatar uri={mediaUrl(p.avatarUrl)} name={p.fullName} size={52} />
+        <Avatar uri={mediaUrl(p.avatarUrl)} name={p.companyName ?? p.fullName} size={52} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="h3" numberOfLines={1}>
-            {p.fullName}
+            {p.companyName ?? p.fullName}
           </Text>
           <Text variant="caption" color={colors.textMuted} numberOfLines={1}>
+            {p.providerType && p.providerType !== 'INDIVIDUAL' ? `${t(`provider.type.${p.providerType}`)} · ` : ''}
             {trade}
           </Text>
           <Row gap={spacing.sm} style={{ flexWrap: 'wrap', marginTop: 2 }}>

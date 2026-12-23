@@ -24,11 +24,11 @@ const SLOTS = [
 ] as const;
 
 /** Trades offered under "Build" on the home screen. */
-const BUILD = ['masonry', 'tile-work', 'painting', 'carpentry', 'welding', 'roofing', 'flooring', 'glass-aluminium'];
+const BUILD = ['building-contractor', 'engineering', 'architecture', 'masonry', 'tile-work', 'painting', 'carpentry', 'welding', 'roofing', 'flooring', 'glass-aluminium'];
 
 /** Customer posts a job to matching verified workers, who reply with quotes (req. 3.6). */
 export default function PostJob() {
-  const params = useLocalSearchParams<{ categoryId?: string; kind?: string }>();
+  const params = useLocalSearchParams<{ categoryId?: string; kind?: string; projectId?: string; address?: string }>();
   const { t, name, locale } = useI18n();
   const qc = useQueryClient();
   const categories = useCategories();
@@ -41,7 +41,7 @@ export default function PostJob() {
   const [photos, setPhotos] = useState<PickedImage[]>([]);
   const [dayIndex, setDayIndex] = useState<number>();
   const [slot, setSlot] = useState<(typeof SLOTS)[number]['key']>('ANY');
-  const [loc, setLoc] = useState<LocationValue>({ addressText: '' });
+  const [loc, setLoc] = useState<LocationValue>({ addressText: params.address ?? '' });
   const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
   const { fieldErrors, formError, submitting, submit } = useApiForm();
@@ -70,6 +70,7 @@ export default function PostJob() {
         preferredTimeSlot: slot,
         budgetMin: num(budgetMin),
         budgetMax: num(budgetMax),
+        projectId: params.projectId,
       },
       async (data) => {
         const job = await api<Job>('POST', '/jobs', { body: data });
@@ -78,6 +79,7 @@ export default function PostJob() {
           for (const p of photos) await appendFile(form, 'files', p);
           await api('POST', `/jobs/${job.id}/attachments`, { form });
         }
+        if (params.projectId) void qc.invalidateQueries({ queryKey: ['project'] });
         await qc.invalidateQueries({ queryKey: ['my-jobs'] });
         router.replace({ pathname: '/job/[id]', params: { id: job.id } });
       },
