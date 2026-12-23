@@ -69,12 +69,11 @@ def call(path, token=None, body=None):
         return json.load(response)
 
 
-# A steady clock, no typing keyboard over the screen, no permission questions, and a phone in Kathmandu.
+# A steady clock and a phone in Kathmandu.
 shell('settings put global sysui_demo_allowed 1')
 shell('am broadcast -a com.android.systemui.demo -e command enter')
 shell('am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941')
 shell('am broadcast -a com.android.systemui.demo -e command notifications -e visible false')
-shell('settings put secure show_ime_with_hard_keyboard 0')
 adb('emu', 'geo', 'fix', '85.324', '27.717')
 
 if ROLE == 'customer':
@@ -84,6 +83,8 @@ if ROLE == 'customer':
         visit(name, f'/{name}')
 
 maestro('tour-login', '-e', f'PHONE={PHONES[ROLE]}')
+# Only after logging in: hideKeyboard presses Back when there is no keyboard. Keeps it from covering the screens.
+shell('settings put secure show_ime_with_hard_keyboard 0')
 for permission in ('ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'):
     shell(f'pm grant {APP} android.permission.{permission} || true')
 
