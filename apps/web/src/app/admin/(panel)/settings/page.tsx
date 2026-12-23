@@ -7,7 +7,7 @@ import { saveSettings } from './actions';
 
 export const metadata: Metadata = { title: 'Rules' };
 
-const GROUPS: SettingGroup[] = ['Accounts', 'Bookings', 'Quotes', 'Pricing', 'Verification'];
+const GROUPS: SettingGroup[] = ['Accounts', 'Bookings', 'Quotes', 'Pricing', 'Invitations', 'Verification'];
 
 export default async function SettingsPage() {
   const [values, me] = await Promise.all([api<SettingValues>('GET', '/admin/settings'), api<{ role: string }>('GET', '/me')]);

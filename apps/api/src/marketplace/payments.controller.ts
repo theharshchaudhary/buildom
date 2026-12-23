@@ -181,12 +181,21 @@ export class PaymentsController {
   @Roles('ADMIN', 'OPS')
   @Get('admin/commission')
   async commission() {
+    const shopOwed = { status: 'DELIVERED', commissionAmount: { gt: 0 } } as const;
     const owed = { status: 'COMPLETED', commissionAmount: { gt: 0 } } as const;
-    const [due, collected, confirmed] = await Promise.all([
+    const [due, collected, confirmed, shopDue, shopCollected] = await Promise.all([
       this.prisma.booking.groupBy({ by: ['workerId'], where: { ...owed, commissionPaidAt: null }, _sum: { commissionAmount: true }, _count: true }),
       this.prisma.booking.aggregate({ where: { commissionPaidAt: { not: null } }, _sum: { commissionAmount: true } }),
       this.prisma.payment.aggregate({ where: { status: 'CONFIRMED' }, _sum: { amount: true } }),
+      this.prisma.materialOrder.groupBy({ by: ['shopId'], where: { ...shopOwed, commissionPaidAt: null }, _sum: { commissionAmount: true }, _count: true }),
+      this.prisma.materialOrder.aggregate({ where: { commissionPaidAt: { not: null } }, _sum: { commissionAmount: true } }),
     ]);
+    const shops = new Map(
+      (await this.prisma.shop.findMany({ where: { id: { in: shopDue.map((d) => d.shopId) } }, select: { id: true, name: true, user: { select: { phone: true } } } })).map((s) => [s.id, s]),
+    );
+    const shopRows = shopDue
+      .map((d) => ({ shopId: d.shopId, name: shops.get(d.shopId)!.name, phone: shops.get(d.shopId)!.user.phone, orders: d._count, amount: d._sum.commissionAmount ?? 0 }))
+      .sort((a, b) => b.amount - a.amount);
     const workers = await this.prisma.workerProfile.findMany({
       where: { id: { in: due.map((d) => d.workerId) } },
       select: { id: true, user: { select: { id: true, fullName: true, phone: true } } },
@@ -196,8 +205,13 @@ export class PaymentsController {
       .map((d) => ({ workerId: d.workerId, user: byId.get(d.workerId)!, bookings: d._count, amount: d._sum.commissionAmount ?? 0 }))
       .sort((a, b) => b.amount - a.amount);
     return {
-      totals: { due: rows.reduce((s, r) => s + r.amount, 0), collected: collected._sum.commissionAmount ?? 0, paidToWorkers: confirmed._sum.amount ?? 0 },
+      totals: {
+        due: [...rows, ...shopRows].reduce((s, r) => s + r.amount, 0),
+        collected: (collected._sum.commissionAmount ?? 0) + (shopCollected._sum.commissionAmount ?? 0),
+        paidToWorkers: confirmed._sum.amount ?? 0,
+      },
       rows,
+      shops: shopRows,
     };
   }
 
@@ -214,6 +228,22 @@ export class PaymentsController {
       const { count } = await tx.booking.updateMany({ where: { id: { in: rows.map((r) => r.id) }, commissionPaidAt: null }, data: { commissionPaidAt: new Date() } });
       if (count !== rows.length) throw conflict('AMOUNT_CHANGED');
       await this.activity.log(admin.id, 'commission.collected', 'WorkerProfile', workerId, { amount: body.amount, reference: body.reference }, tx);
+    });
+    return { ok: true };
+  }
+
+  @Roles('ADMIN')
+  @Post('admin/commission/shops/:shopId/collect')
+  async collectFromShop(@CurrentUser() admin: AuthUser, @Param('shopId') shopId: string, @Body(zod(collectSchema)) body: z.infer<typeof collectSchema>) {
+    await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.materialOrder.findMany({
+        where: { shopId, status: 'DELIVERED', commissionAmount: { gt: 0 }, commissionPaidAt: null },
+        select: { id: true, commissionAmount: true },
+      });
+      if (rows.reduce((s, r) => s + r.commissionAmount, 0) !== body.amount) throw conflict('AMOUNT_CHANGED');
+      const { count } = await tx.materialOrder.updateMany({ where: { id: { in: rows.map((r) => r.id) }, commissionPaidAt: null }, data: { commissionPaidAt: new Date() } });
+      if (count !== rows.length) throw conflict('AMOUNT_CHANGED');
+      await this.activity.log(admin.id, 'commission.collected', 'Shop', shopId, { amount: body.amount, reference: body.reference }, tx);
     });
     return { ok: true };
   }

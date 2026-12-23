@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQueryClient } from '@tanstack/react-query';
 import { api, registerTokenStore } from './api';
 import { clearCarts } from './cart';
+import { pushTokenForLogout } from './push';
 import { storage } from './storage';
 import type { AuthResponse, SessionUser } from './types';
 
@@ -16,6 +17,8 @@ interface Session {
 interface AuthState {
   ready: boolean;
   user: SessionUser | null;
+  /** Changes on login and on every renewal; null when logged out. */
+  sessionKey: string | null;
   signIn: (res: AuthResponse) => Promise<void>;
   signOut: () => Promise<void>;
   updateUser: (patch: Partial<SessionUser>) => void;
@@ -87,10 +90,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       ready,
       user: session?.user ?? null,
+      sessionKey: session?.refreshToken ?? null,
       signIn: (res) => persist(res),
       signOut: async () => {
         const s = sessionRef.current;
-        if (s) await api('POST', '/auth/logout', { body: { refreshToken: s.refreshToken }, auth: false }).catch(() => {});
+        if (s) await api('POST', '/auth/logout', { body: { refreshToken: s.refreshToken, pushToken: pushTokenForLogout() }, auth: false }).catch(() => {});
         await persist(null);
       },
       updateUser: (patch) => {

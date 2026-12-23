@@ -13,10 +13,12 @@ import {
 } from '@buildom/shared';
 import { z } from 'zod';
 import { CurrentUser, NotRestricted, Roles, type AuthUser } from '../common/auth.decorators';
-import { ActivityService, NotificationsService } from '../common/common.module';
+import { NotificationsService } from '../common/common.module';
 import { AppError, badRequest, conflict, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
+import { ReferralsService } from '../referrals/referrals.service';
+import { SettingsService } from '../settings/settings.service';
 import { distanceKm } from '../workers/geo';
 
 const OPEN = ['PLACED', 'ACCEPTED', 'ON_THE_WAY'] as const;
@@ -33,6 +35,7 @@ const include = {
   buyer: { select: { id: true, fullName: true, phone: true } },
   shop: { select: { id: true, name: true, city: true, addressText: true, userId: true, user: { select: { phone: true } } } },
   project: { select: { id: true, name: true } },
+  review: { select: { rating: true, comment: true } },
 } satisfies Prisma.MaterialOrderInclude;
 type Order = Prisma.MaterialOrderGetPayload<{ include: typeof include }>;
 
@@ -42,7 +45,8 @@ export class OrdersController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
-    private readonly activity: ActivityService,
+    private readonly settings: SettingsService,
+    private readonly referrals: ReferralsService,
   ) {}
 
   @Roles('CUSTOMER', 'WORKER')
@@ -99,14 +103,21 @@ export class OrdersController {
       },
       orderBy: { createdAt: 'desc' }, take: 200, include,
     });
-    return rows.map((o) => this.present(o, side));
+    const unread = await this.prisma.message.groupBy({
+      by: ['orderId'],
+      where: { orderId: { in: rows.map((o) => o.id) }, senderId: { not: u.id }, readAt: null },
+      _count: true,
+    });
+    const waiting = new Map(unread.map((m) => [m.orderId, m._count]));
+    return rows.map((o) => ({ ...this.present(o, side), unreadMessages: waiting.get(o.id) ?? 0 }));
   }
 
   @Roles('CUSTOMER', 'WORKER', 'SUPPLIER')
   @Get('orders/:id')
   async get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     const { order, side } = await this.find(u, id);
-    return this.present(order, side);
+    const unreadMessages = await this.prisma.message.count({ where: { orderId: id, senderId: { not: u.id }, readAt: null } });
+    return { ...this.present(order, side), unreadMessages };
   }
 
   @Roles('CUSTOMER', 'WORKER', 'SUPPLIER')
@@ -117,19 +128,21 @@ export class OrdersController {
     const action = name as OrderAction;
     if (!orderActionsFor({ status: order.status, paid: !!order.paidAt }, side).includes(action)) throw this.moved();
     const rule = ORDER_ACTIONS[action];
+    const percent = action === 'DELIVER' ? await this.settings.get('materialCommissionPercent') : 0;
     const { count } = await this.prisma.materialOrder.updateMany({
       // Checked again here so two people tapping at once can't both win.
       where: { id, status: order.status, ...(action === 'REJECT' || action === 'CANCEL' ? { paidAt: null } : {}) },
       data: {
         status: rule.to, statusReason: body.reason || null,
         ...(action === 'ACCEPT' ? { acceptedAt: new Date() } : {}),
-        ...(action === 'DELIVER' ? { deliveredAt: new Date() } : {}),
+        ...(action === 'DELIVER' ? { deliveredAt: new Date(), commissionAmount: Math.round((order.itemsTotal * percent) / 100) } : {}),
       },
     });
     if (!count) throw this.moved();
     await this.notifications.notify(side === 'SUPPLIER' ? order.buyerId : order.shop.userId, `order.${rule.to.toLowerCase()}`, {
       entityType: 'Order', entityId: id, params: { shop: order.shop.name },
     });
+    if (action === 'DELIVER') await this.referrals.finished(order.buyerId, order.shop.userId);
     return this.get(u, id);
   }
 
@@ -154,6 +167,14 @@ export class OrdersController {
     return { total, items };
   }
 
+  @Roles('ADMIN', 'OPS')
+  @Get('admin/orders/:id')
+  async adminGet(@Param('id') id: string) {
+    const order = await this.prisma.materialOrder.findUnique({ where: { id }, include });
+    if (!order) throw notFound('Order');
+    return order;
+  }
+
   private async find(u: AuthUser, id: string): Promise<{ order: Order; side: 'SUPPLIER' | 'BUYER' }> {
     const order = await this.prisma.materialOrder.findUnique({ where: { id }, include });
     if (order && order.buyerId === u.id) return { order, side: 'BUYER' };
@@ -167,14 +188,17 @@ export class OrdersController {
 
   /** Phone numbers are shared once the shop accepts, as with bookings. The project is the buyer's business. */
   private present(o: Order, side: 'SUPPLIER' | 'BUYER') {
-    const { shop, buyer, project, buyerId: _b, projectId: _p, ...rest } = o;
+    const { shop, buyer, project, buyerId: _b, projectId: _p, commissionAmount, commissionPaidAt, ...rest } = o;
     const shared = o.acceptedAt !== null;
     return {
       ...rest,
+      // Between the shop and Buildom.
+      ...(side === 'SUPPLIER' ? { commissionAmount, commissionPaidAt } : {}),
       buyer: { fullName: buyer.fullName, phone: shared ? buyer.phone : null },
       shop: { id: shop.id, name: shop.name, city: shop.city, addressText: shop.addressText, phone: shared ? shop.user.phone : null },
       project: side === 'BUYER' ? project : null,
       availableActions: orderActionsFor({ status: o.status, paid: !!o.paidAt }, side),
+      canReview: side === 'BUYER' && o.status === 'DELIVERED' && !o.review,
       canMarkPaid: side === 'SUPPLIER' && !o.paidAt && (PAYABLE as readonly string[]).includes(o.status),
     };
   }

@@ -1,12 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, router, type Href } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
+import { openTarget } from '../lib/notificationTarget';
+import { usePushBlocked } from '../lib/push';
+import { usePublicConfig } from '../lib/queries';
 import { ListEmpty } from '../ui/ListEmpty';
-import { Text, colors, radius, spacing, type IconName } from '../ui';
+import { Button, Card, Text, colors, radius, spacing, type IconName } from '../ui';
 
 interface Notification {
   id: string;
@@ -28,24 +31,15 @@ const ICON: Record<string, IconName> = {
   Shop: 'storefront-outline',
   WorkerProfile: 'shield-checkmark-outline',
   Complaint: 'chatbox-ellipses-outline',
+  OrderChat: 'chatbubble-ellipses-outline',
+  Referral: 'gift-outline',
 };
 
-function target(n: Notification): Href | null {
-  if (!n.entityId) return null;
-  if (n.entityType === 'Booking') return { pathname: '/booking/[id]', params: { id: n.entityId } };
-  if (n.entityType === 'Chat') return { pathname: '/chat/[bookingId]', params: { bookingId: n.entityId } };
-  if (n.entityType === 'Job') return { pathname: '/job/[id]', params: { id: n.entityId } };
-  if (n.entityType === 'Order') return { pathname: '/orders/[id]', params: { id: n.entityId } };
-  if (n.entityType === 'Shop') return '/shop-profile';
-  if (n.entityType === 'WorkerProfile') return '/verification';
-  if (n.entityType === 'Complaint') return '/support';
-  return null;
-}
-
-/** In-app notifications. Push delivery comes later; these are the same events. */
+/** Every notification, whether or not it also arrived as a push, SMS or email. */
 export default function Notifications() {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
+  const push = usePushBlocked(usePublicConfig().data?.push);
   const q = useQuery({ queryKey: ['notifications'], queryFn: () => api<Notification[]>('GET', '/me/notifications') });
 
   // Show this visit's unread dots, but clear them on the server (and the home bell) right away.
@@ -61,8 +55,7 @@ export default function Notifications() {
     if (!n.readAt) {
       void api('POST', `/me/notifications/${n.id}/read`).then(() => qc.invalidateQueries({ queryKey: ['notifications'] }));
     }
-    const href = target(n);
-    if (href) router.push(href);
+    openTarget(n);
   };
 
   return (
@@ -72,6 +65,14 @@ export default function Notifications() {
         data={q.data ?? []}
         keyExtractor={(n) => n.id}
         contentContainerStyle={{ padding: spacing.xl, gap: spacing.sm, flexGrow: 1 }}
+        ListHeaderComponent={
+          push.blocked ? (
+            <Card style={{ gap: spacing.md, marginBottom: spacing.sm }}>
+              <Text>{t('profile.pushOff')}</Text>
+              <Button title={t('profile.pushAllow')} icon="notifications-outline" onPress={() => void push.allow(t('profile.notifications'))} />
+            </Card>
+          ) : undefined
+        }
         renderItem={({ item: n }) => {
           const params = (n.params ?? {}) as Record<string, string | number>;
           return (

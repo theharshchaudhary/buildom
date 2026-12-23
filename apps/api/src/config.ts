@@ -17,6 +17,10 @@ export const config = {
   smsProvider: (process.env.SMS_PROVIDER ?? 'console') as 'console' | 'sparrow',
   sparrowToken: process.env.SPARROW_SMS_TOKEN ?? '',
   sparrowFrom: process.env.SPARROW_SMS_FROM ?? '',
+  /** Providers set up in the admin panel. The addresses only change in tests. */
+  aakashUrl: process.env.AAKASH_SMS_URL ?? 'https://sms.aakashsms.com/sms/v3/send',
+  googleTokenUrl: process.env.GOOGLE_TOKEN_URL ?? 'https://oauth2.googleapis.com/token',
+  fcmUrl: process.env.FCM_URL ?? 'https://fcm.googleapis.com',
   /**
    * DEMO ONLY: lets a production deployment use console SMS and hand the OTP code
    * back to the app, for testing with friends before an SMS provider exists.

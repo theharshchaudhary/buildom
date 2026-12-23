@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -10,12 +11,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { addressSchema, changePasswordSchema, updateProfileSchema, type AddressInput } from '@buildom/shared';
+import { addressSchema, changePasswordSchema, emailConfirmSchema, emailStartSchema, pushTokenSchema, updateProfileSchema, type AddressInput } from '@buildom/shared';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
 import { CurrentUser, type AuthUser } from '../common/auth.decorators';
 import { MAX_UPLOAD_BYTES, StorageService } from '../common/common.module';
-import { notFound } from '../common/errors';
+import { conflict, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { zod } from '../common/zod.pipe';
 
@@ -38,6 +39,8 @@ export class UsersController {
         id: true,
         phone: true,
         email: true,
+        emailVerifiedAt: true,
+        emailUpdates: true,
         fullName: true,
         role: true,
         locale: true,
@@ -54,8 +57,36 @@ export class UsersController {
 
   @Patch()
   async update(@CurrentUser() u: AuthUser, @Body(zod(updateProfileSchema)) body: z.infer<typeof updateProfileSchema>) {
-    await this.prisma.user.update({ where: { id: u.id }, data: body });
+    const { email } = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { email: true } });
+    const newEmail = body.email !== undefined && body.email !== email;
+    try {
+      await this.prisma.user.update({ where: { id: u.id }, data: { ...body, ...(newEmail ? { emailVerifiedAt: null } : {}) } });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') throw conflict('EMAIL_TAKEN', 'errors.emailTaken');
+      throw e;
+    }
     return this.me(u);
+  }
+
+  @Post('email/start')
+  @HttpCode(200)
+  emailStart(@CurrentUser() u: AuthUser, @Body(zod(emailStartSchema)) body: z.infer<typeof emailStartSchema>) {
+    return this.auth.emailStart(u.id, body.email);
+  }
+
+  @Post('email/confirm')
+  @HttpCode(200)
+  async emailConfirm(@CurrentUser() u: AuthUser, @Body(zod(emailConfirmSchema)) body: z.infer<typeof emailConfirmSchema>) {
+    await this.auth.emailConfirm(u.id, body.email, body.code);
+    return this.me(u);
+  }
+
+  /** The app calls this each time it opens. A phone belongs to whoever logged in on it last. */
+  @Post('push-token')
+  @HttpCode(200)
+  async pushToken(@CurrentUser() u: AuthUser, @Body(zod(pushTokenSchema)) { token }: z.infer<typeof pushTokenSchema>) {
+    await this.prisma.pushToken.upsert({ where: { token }, create: { token, userId: u.id }, update: { userId: u.id, seenAt: new Date() } });
+    return { ok: true };
   }
 
   @Post('password')

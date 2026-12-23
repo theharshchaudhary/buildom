@@ -85,6 +85,7 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
                 ],
                 ['Delivery', `${s.deliveryKm} km, ${s.deliveryFee ? npr(s.deliveryFee) : 'free'}${s.deliveryFee && s.freeDeliveryFrom ? `, free from ${npr(s.freeDeliveryFrom)}` : ''}`],
                 ['About', s.about || '—'],
+                ['Rating', s.ratingCount ? `${s.ratingAvg.toFixed(1)} out of 5, from ${s.ratingCount} ${s.ratingCount === 1 ? 'order' : 'orders'}` : 'None yet'],
                 ['Joined', date(s.createdAt)],
                 ['Orders', <Link key="n" href={`/admin/orders?shopId=${s.id}`} className="font-semibold text-navy-700 hover:underline">{s._count.orders}</Link>],
               ].map(([k, v]) => (

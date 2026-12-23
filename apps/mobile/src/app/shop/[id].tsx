@@ -8,7 +8,7 @@ import { useShop } from '../../lib/queries';
 import type { Product } from '../../lib/types';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { ProductImage } from '../../ui/ProductImage';
-import { Button, Card, Row, Text, colors, radius, spacing, typography } from '../../ui';
+import { Button, Card, Rating, Row, Text, colors, radius, spacing, typography } from '../../ui';
 
 /** One shop: pick quantities, then review the order. */
 export default function ShopScreen() {
@@ -40,6 +40,14 @@ export default function ShopScreen() {
         ListHeaderComponent={
           <Card style={{ gap: spacing.xs }}>
             <Text>{[shop.addressText, shop.city].filter(Boolean).join(', ')}</Text>
+            {shop.ratingCount ? (
+              <Pressable onPress={() => router.push({ pathname: '/shop-reviews/[id]', params: { id: shop.id } })} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('shop.reviews')} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                <Rating value={shop.ratingAvg ?? 0} count={shop.ratingCount} />
+                <Text variant="label" color={colors.primary}>
+                  {t('shop.reviews')}
+                </Text>
+              </Pressable>
+            ) : null}
             {shop.about ? <Text color={colors.textMuted}>{shop.about}</Text> : null}
             <Text color={colors.textMuted}>
               {t('shop.deliversWithin', { km: shop.deliveryKm })}. {t('shop.delivery')}: {shop.deliveryFee ? npr(shop.deliveryFee) : t('shop.free')}

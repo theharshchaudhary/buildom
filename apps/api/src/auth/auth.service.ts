@@ -3,13 +3,14 @@ import { JwtService } from '@nestjs/jwt';
 import type { OtpPurpose, User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import type { SignupCompleteInput } from '@buildom/shared';
+import { translate, type SignupCompleteInput } from '@buildom/shared';
 import { config } from '../config';
 import { PrismaService } from '../common/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { ChannelsService } from '../channels/channels.service';
 import { ActivityService } from '../common/common.module';
-import { badRequest, conflict, forbidden, tooMany, unauthorized } from '../common/errors';
-import { SmsService } from './sms.service';
+import { badRequest, conflict, forbidden, tooMany, unauthorized, unavailable } from '../common/errors';
+import { ReferralsService } from '../referrals/referrals.service';
 
 const BCRYPT_ROUNDS = 12;
 // Compared against when the phone is unknown, so response time doesn't reveal which numbers exist.
@@ -38,7 +39,8 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
-    private readonly sms: SmsService,
+    private readonly channels: ChannelsService,
+    private readonly referrals: ReferralsService,
     private readonly activity: ActivityService,
     private readonly settings: SettingsService,
   ) {}
@@ -48,8 +50,11 @@ export class AuthService {
 
   // ---------- OTP ----------
 
-  /** Sends a 6-digit code. In dev (console SMS) the code is also returned so apps can be tested without SMS. */
-  async sendOtp(phone: string, purpose: OtpPurpose) {
+  /**
+   * Makes a 6-digit code for a phone number (or an email address) and passes it to `send`.
+   * If sending fails the code is thrown away, so the person can try again at once.
+   */
+  private async issueCode(phone: string, purpose: OtpPurpose, send: (code: string, minutes: number) => Promise<void>, failed: () => Error) {
     const { ttlMinutes, resendCooldownSeconds, maxPerHour } = config.otp;
     const now = Date.now();
     const recent = await this.prisma.otpCode.findMany({
@@ -63,18 +68,79 @@ export class AuthService {
     if (recent.length >= maxPerHour) throw tooMany('OTP_LIMIT', 'errors.otpCooldown');
 
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    await this.prisma.otpCode.create({
+    const row = await this.prisma.otpCode.create({
       data: { phone, purpose, codeHash: hmac(`${phone}:${code}`), expiresAt: new Date(now + ttlMinutes * 60_000) },
     });
-    await this.sms.send(phone, `Your Buildom code is ${code}. It expires in ${ttlMinutes} minutes. Do not share it.`);
+    try {
+      await send(code, ttlMinutes);
+    } catch {
+      await this.prisma.otpCode.delete({ where: { id: row.id } });
+      throw failed();
+    }
+    return { code, sent: { sentTo: phone, cooldownSeconds: resendCooldownSeconds } };
+  }
+
+  /** In dev (console SMS) the code is also returned so apps can be tested without SMS. */
+  private async sendOtp(phone: string, purpose: OtpPurpose) {
+    const smsFailed = () => unavailable('SMS_FAILED', 'errors.smsFailed');
+    const state = await this.channels.smsState();
+    if (state === 'broken') throw smsFailed();
+    const { code, sent } = await this.issueCode(
+      phone,
+      purpose,
+      (c, minutes) => this.channels.sendSms(phone, translate('en', 'mail.code', { code: c, minutes }), 'code'),
+      smsFailed,
+    );
 
     // On a public demo server the code may be handed back for sign-up only. Returning a
     // reset code would let anyone who knows a phone number take over that account.
     const devCode =
-      config.smsProvider === 'console' && (!config.isProd || (config.demoAllowConsoleOtp && purpose === 'SIGNUP'))
+      state === 'console' && (!config.isProd || (config.demoAllowConsoleOtp && purpose === 'SIGNUP'))
         ? code
         : undefined;
-    return { sentTo: phone, cooldownSeconds: resendCooldownSeconds, ...(devCode ? { devCode } : {}) };
+    return { ...sent, via: 'sms' as const, ...(devCode ? { devCode } : {}) };
+  }
+
+  // ---------- email ----------
+
+  /** Codes asked for by each account in the last hour. The per-address limit alone would let one account mail many people. */
+  private readonly emailCodes = new Map<string, number[]>();
+
+  async emailStart(userId: string, email: string) {
+    if (!(await this.channels.emailReady())) throw conflict('EMAIL_OFF', 'errors.emailFailed');
+    await this.assertEmailFree(userId, email);
+    const recent = (this.emailCodes.get(userId) ?? []).filter((t) => t > Date.now() - 3600_000);
+    if (recent.length >= config.otp.maxPerHour) throw tooMany('OTP_LIMIT', 'errors.otpCooldown');
+    const { locale } = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { locale: true } });
+    const { sent } = await this.mailCode(email, email, 'VERIFY_EMAIL', locale);
+    this.emailCodes.set(userId, [...recent, Date.now()]);
+    return sent;
+  }
+
+  async emailConfirm(userId: string, email: string, code: string) {
+    await this.assertEmailFree(userId, email);
+    await this.verifyOtp(email, 'VERIFY_EMAIL', code);
+    await this.prisma.$transaction([
+      // Someone else may have typed this address without ever confirming it.
+      this.prisma.user.updateMany({ where: { email, emailVerifiedAt: null, id: { not: userId } }, data: { email: null } }),
+      this.prisma.user.update({ where: { id: userId }, data: { email, emailVerifiedAt: new Date() } }),
+    ]);
+    return { ok: true };
+  }
+
+  private async assertEmailFree(userId: string, email: string) {
+    const taken = await this.prisma.user.findFirst({ where: { email, emailVerifiedAt: { not: null }, id: { not: userId } }, select: { id: true } });
+    if (taken) throw conflict('EMAIL_TAKEN', 'errors.emailTaken');
+  }
+
+  private mailCode(owner: string, to: string, purpose: OtpPurpose, locale: string) {
+    const lang = locale === 'ne' ? 'ne' : 'en';
+    return this.issueCode(
+      owner,
+      purpose,
+      (code, minutes) => this.channels.sendEmail(to, translate(lang, 'mail.codeSubject'), translate(lang, 'mail.code', { code, minutes }), 'code', lang),
+      () => unavailable('EMAIL_FAILED', 'errors.emailFailed'),
+    );
   }
 
   /** Checks and consumes the latest code. Wrong guesses count against it. */
@@ -102,10 +168,11 @@ export class AuthService {
 
   // ---------- sign-up / login ----------
 
-  async signupStart(phone: string) {
+  async signupStart(phone: string, referralCode?: string) {
     if (!(await this.settings.get('signupsOpen'))) throw forbidden('SIGNUPS_CLOSED', 'errors.signupsClosed');
     const exists = await this.prisma.user.findUnique({ where: { phone }, select: { id: true } });
     if (exists) throw conflict('PHONE_TAKEN', 'errors.phoneTaken');
+    if (referralCode) await this.referrals.findReferrer(referralCode);
     return this.sendOtp(phone, 'SIGNUP');
   }
 
@@ -113,6 +180,7 @@ export class AuthService {
     if (!(await this.settings.get('signupsOpen'))) throw forbidden('SIGNUPS_CLOSED', 'errors.signupsClosed');
     const exists = await this.prisma.user.findUnique({ where: { phone: input.phone }, select: { id: true } });
     if (exists) throw conflict('PHONE_TAKEN', 'errors.phoneTaken');
+    const referrerId = input.referralCode ? await this.referrals.findReferrer(input.referralCode) : undefined;
     await this.verifyOtp(input.phone, 'SIGNUP', input.code);
 
     const user = await this.prisma.user.create({
@@ -123,11 +191,13 @@ export class AuthService {
         passwordHash: await bcrypt.hash(input.password, BCRYPT_ROUNDS),
         role: input.role,
         locale: input.locale,
+        ...(referrerId ? { referredBy: { create: { referrerId } } } : {}),
         ...(input.role === 'WORKER' ? { workerProfile: { create: {} } } : {}),
         ...(input.role === 'SUPPLIER' ? { shop: { create: { name: input.fullName } } } : {}),
       },
     });
     await this.activity.log(user.id, 'auth.signup', 'User', user.id, { role: user.role });
+    if (referrerId) await this.referrals.joined(referrerId, user.fullName);
     return this.issueTokens(user);
   }
 
@@ -172,24 +242,31 @@ export class AuthService {
     return this.issueTokens(user);
   }
 
-  /** Sets a new password and signs the person out everywhere. */
+  /** Sets a new password and signs the person out everywhere, notifications included. */
   async setPassword(userId: string, password: string) {
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
       this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+      this.prisma.pushToken.deleteMany({ where: { userId } }),
     ]);
   }
 
   /**
    * Always answers the same way, so it can't be used to check which numbers have accounts.
-   * Needs real SMS in production. Staff accounts never reset by code.
+   * In production the code goes by SMS, or by email while there is no SMS provider.
+   * Staff accounts never reset by code.
    */
   async resetStart(phone: string) {
-    if (config.isProd && config.smsProvider === 'console') throw forbidden('RESET_UNAVAILABLE', 'errors.resetUnavailable');
-    const user = await this.prisma.user.findUnique({ where: { phone }, select: { role: true } });
-    if (!user || user.role === 'ADMIN' || user.role === 'OPS') return { sentTo: phone, cooldownSeconds: config.otp.resendCooldownSeconds };
-    return this.sendOtp(phone, 'RESET_PASSWORD');
+    const sms = await this.channels.smsState();
+    const via = sms === 'live' || (sms === 'console' && !config.isProd) ? 'sms' : (await this.channels.emailReady()) ? 'email' : null;
+    if (!via) throw forbidden('RESET_UNAVAILABLE', 'errors.resetUnavailable');
+    const user = await this.prisma.user.findUnique({ where: { phone }, select: { role: true, email: true, emailVerifiedAt: true, locale: true } });
+    const same = { sentTo: phone, cooldownSeconds: config.otp.resendCooldownSeconds, via };
+    if (!user || user.role === 'ADMIN' || user.role === 'OPS') return same;
+    if (via === 'sms') return this.sendOtp(phone, 'RESET_PASSWORD');
+    if (user.email && user.emailVerifiedAt) await this.mailCode(phone, user.email, 'RESET_PASSWORD', user.locale);
+    return same;
   }
 
   async resetComplete(phone: string, code: string, password: string) {
@@ -235,7 +312,11 @@ export class AuthService {
     return this.issueTokens(row.user);
   }
 
-  async logout(refreshToken: string) {
+  async logout(refreshToken: string, pushToken?: string) {
+    if (pushToken) {
+      const session = await this.prisma.refreshToken.findUnique({ where: { tokenHash: hmac(refreshToken) }, select: { userId: true } });
+      if (session) await this.prisma.pushToken.deleteMany({ where: { token: pushToken, userId: session.userId } });
+    }
     await this.prisma.refreshToken.updateMany({
       where: { tokenHash: hmac(refreshToken), revokedAt: null },
       data: { revokedAt: new Date() },

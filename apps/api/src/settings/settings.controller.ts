@@ -2,6 +2,7 @@ import { Body, Controller, Get, Patch } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentUser, Public, Roles, type AuthUser } from '../common/auth.decorators';
 import { ActivityService } from '../common/common.module';
+import { ChannelsService } from '../channels/channels.service';
 import { zod } from '../common/zod.pipe';
 import { SettingsService } from './settings.service';
 
@@ -32,15 +33,19 @@ export class SettingsController {
   }
 }
 
-/** The few rules the apps need to show prices and waiting times. */
+/** The few rules the apps need, and how to connect to Firebase (null while push is off). */
 @Controller('config')
 export class PublicConfigController {
-  constructor(private readonly settings: SettingsService) {}
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly channels: ChannelsService,
+  ) {}
 
   @Public()
   @Get()
   async read() {
-    const { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium } = await this.settings.all();
-    return { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium };
+    const { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium, referralReward } = await this.settings.all();
+    const [push, email] = await Promise.all([this.channels.pushApp(), this.channels.emailReady()]);
+    return { emergencyFeePercent, emergencyResponseMinutes, providerResponseHours, signupsOpen, buildCostBasic, buildCostStandard, buildCostPremium, referralReward, push, email };
   }
 }

@@ -40,10 +40,18 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       title: 'Manage',
       items: [
         { href: '/admin/payments', label: 'Payments', icon: 'money' },
+        { href: '/admin/referrals', label: 'Invitations', icon: 'invite', waiting: stats.referralsToPay },
         { href: '/admin/reports', label: 'Reports', icon: 'report' },
         { href: '/admin/staff', label: 'Staff', icon: 'staff' },
-        { href: '/admin/settings', label: 'Rules', icon: 'rules' },
         { href: '/admin/activity', label: 'Audit log', icon: 'log' },
+      ],
+    },
+    {
+      title: 'Settings',
+      items: [
+        { href: '/admin/settings', label: 'Rules', icon: 'rules' },
+        // Holds passwords for outside services, so only administrators see it.
+        ...(me.role === 'ADMIN' ? [{ href: '/admin/settings/notifications', label: 'Notifications', icon: 'bell' } as const] : []),
       ],
     },
   ];

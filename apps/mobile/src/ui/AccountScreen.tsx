@@ -59,6 +59,7 @@ export function AccountScreen({ children, badge }: { children?: ReactNode; badge
       <MenuGroup title={t('profile.sectionAccount')}>
         <MenuRow icon="notifications-outline" label={t('profile.notifications')} onPress={() => router.push('/notifications')} />
         {user.role === 'CUSTOMER' ? <MenuRow icon="location-outline" label={t('address.title')} onPress={() => router.push('/addresses')} /> : null}
+        <MenuRow icon="gift-outline" label={t('invite.title')} onPress={() => router.push('/invite')} />
         <MenuRow icon="lock-closed-outline" label={t('profile.changePassword')} onPress={() => router.push('/change-password')} />
         <MenuRow icon="help-buoy-outline" label={t('support.title')} onPress={() => router.push('/support')} />
         <MenuRow icon="language-outline" label={t('common.language')} right={<LanguageToggle />} last />

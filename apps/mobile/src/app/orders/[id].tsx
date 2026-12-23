@@ -10,6 +10,7 @@ import { useI18n } from '../../lib/i18n';
 import { useOrder } from '../../lib/queries';
 import type { MaterialOrder } from '../../lib/types';
 import { Chip } from '../../ui/Chip';
+import { OrderReview } from '../../ui/OrderReview';
 import { ListEmpty } from '../../ui/ListEmpty';
 import { OrderBadge, orderNumber } from '../../ui/OrderCard';
 import { OrderTotals } from '../../ui/OrderTotals';
@@ -76,6 +77,14 @@ export default function OrderScreen() {
         <Text variant="h2">{forShop ? o.buyer.fullName : o.shop.name}</Text>
         {!forShop && o.shop.addressText ? <Text color={colors.textMuted}>{[o.shop.addressText, o.shop.city].filter(Boolean).join(', ')}</Text> : null}
         {phone && !ended ? <Button title={t('booking.call')} kind="outline" icon="call-outline" onPress={() => Linking.openURL(`tel:${phone}`)} /> : null}
+        {!ended || o.unreadMessages ? (
+          <Button
+            title={o.unreadMessages ? t('booking.newMessages', { count: o.unreadMessages }) : t('booking.chat')}
+            kind={o.unreadMessages ? 'primary' : 'outline'}
+            icon="chatbubble-ellipses-outline"
+            onPress={() => router.push({ pathname: '/order-chat/[orderId]', params: { orderId: o.id, name: forShop ? o.buyer.fullName : o.shop.name } })}
+          />
+        ) : null}
         {!phone && !ended ? (
           <Text variant="caption" color={colors.textMuted}>
             {t('shop.phoneLater')}
@@ -86,7 +95,18 @@ export default function OrderScreen() {
 
       <Card>
         <OrderTotals items={o.items} itemsTotal={o.itemsTotal} deliveryFee={o.deliveryFee} total={o.total} />
+        {o.commissionAmount ? (
+          <Row style={{ justifyContent: 'space-between', marginTop: spacing.md }}>
+            <Text color={colors.textMuted}>{t('shop.commission')}</Text>
+            <Row gap={spacing.sm}>
+              <Text color={colors.textMuted}>{npr(o.commissionAmount)}</Text>
+              <Badge label={t(o.commissionPaidAt ? 'shop.paid' : 'shop.notPaid')} tone={o.commissionPaidAt ? 'success' : 'warning'} />
+            </Row>
+          </Row>
+        ) : null}
       </Card>
+
+      <OrderReview order={o} forShop={forShop} />
 
       <Card style={{ gap: spacing.sm }}>
         <Text variant="caption" color={colors.textMuted}>

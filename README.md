@@ -53,7 +53,7 @@ npm run dev:web             # terminal 4 → http://localhost:3000/admin (operat
 EXPO_PUBLIC_API_URL=http://192.168.1.20:4000/api/v1
 ```
 
-**SMS in development** is printed to the API log, and the app fills the code in for you. Set `SMS_PROVIDER=sparrow` plus a token for real SMS. The API refuses to start in production with console SMS or dev secrets.
+**SMS in development** is printed to the API log, and the app fills the code in for you. Real SMS (Aakash SMS), email (SMTP) and push notifications (Firebase) are set up by an administrator in the admin panel under Settings, Notifications. The API refuses to start in production with console SMS or dev secrets.
 
 **Dev admin login** (mobile app or dashboard): `9800000000` / `admin12345` (from `SEED_ADMIN_*` in `apps/api/.env`).
 

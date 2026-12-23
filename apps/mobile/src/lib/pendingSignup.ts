@@ -10,6 +10,7 @@ export interface PendingSignup {
   password: string;
   role: 'CUSTOMER' | 'WORKER' | 'SUPPLIER';
   locale: Locale;
+  referralCode?: string;
   devCode?: string;
   cooldownSeconds: number;
 }

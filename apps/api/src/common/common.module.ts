@@ -6,6 +6,7 @@ import path from 'node:path';
 import { config } from '../config';
 import { badRequest } from './errors';
 import { PrismaService } from './prisma.service';
+import { ChannelsService } from '../channels/channels.service';
 import { SettingsService } from '../settings/settings.service';
 
 type Db = PrismaService | Prisma.TransactionClient;
@@ -28,19 +29,21 @@ export class ActivityService {
 }
 
 /**
- * Notification events. Each is stored as an in-app notification.
- * Push (Expo) and SMS delivery plug in here later; the requirements name
- * the events, not the channels.
+ * Notification events. Each is stored as an in-app notification, then goes out
+ * by push, SMS or email if staff switched that on (channels.service.ts).
  */
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger('Notifications');
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly channels: ChannelsService,
+  ) {}
 
   async notify(
     userId: string,
     event: string,
-    opts: { entityType?: string; entityId?: string; params?: Prisma.InputJsonValue } = {},
+    opts: { entityType?: string; entityId?: string; params?: Record<string, string | number> } = {},
   ) {
     await this.prisma.notification.create({
       data: {
@@ -54,6 +57,8 @@ export class NotificationsService {
       },
     });
     this.logger.debug(`${event} -> ${userId}`);
+    // Providers can take seconds; the person who caused this should not wait for them.
+    void this.channels.deliver(userId, { event, ...opts });
   }
 }
 
@@ -113,7 +118,7 @@ export class StorageService {
 
 @Global()
 @Module({
-  providers: [PrismaService, ActivityService, NotificationsService, StorageService, SettingsService],
-  exports: [PrismaService, ActivityService, NotificationsService, StorageService, SettingsService],
+  providers: [PrismaService, ActivityService, NotificationsService, StorageService, SettingsService, ChannelsService],
+  exports: [PrismaService, ActivityService, NotificationsService, StorageService, SettingsService, ChannelsService],
 })
 export class CommonModule {}

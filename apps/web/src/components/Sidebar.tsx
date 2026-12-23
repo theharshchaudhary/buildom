@@ -29,7 +29,10 @@ export function Sidebar({ groups, user, logout }: { groups: NavGroup[]; user: { 
   const [open, setOpen] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const isActive = (href: string) => (href === '/admin' ? pathname === '/admin' : pathname.startsWith(href));
+  const under = (href: string) => pathname === href || (href !== '/admin' && pathname.startsWith(`${href}/`));
+  // Settings has pages below it with their own entries: only the closest one lights up.
+  const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
+  const isActive = (href: string) => under(href) && !hrefs.some((h) => h.length > href.length && under(h));
   const anyWaiting = groups.some((g) => g.items.some((i) => i.waiting));
 
   const close = () => {

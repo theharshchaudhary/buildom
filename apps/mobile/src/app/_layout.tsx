@@ -14,7 +14,9 @@ import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '@buildom/shared';
 import { AuthProvider, useAuth } from '../lib/auth';
-import { I18nProvider } from '../lib/i18n';
+import { I18nProvider, useI18n } from '../lib/i18n';
+import { usePush } from '../lib/push';
+import { usePublicConfig } from '../lib/queries';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -23,8 +25,11 @@ const queryClient = new QueryClient({
 });
 
 function Root() {
-  const { ready } = useAuth();
+  const { ready, sessionKey } = useAuth();
+  const { t } = useI18n();
   const [fontsLoaded] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
+
+  usePush(ready && fontsLoaded ? sessionKey : null, usePublicConfig().data?.push, t('profile.notifications'));
 
   useEffect(() => {
     if (ready && fontsLoaded) SplashScreen.hideAsync();

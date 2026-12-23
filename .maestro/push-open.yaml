@@ -1,0 +1,11 @@
+# Second half of the push check (see push.sh): the notification is on the phone.
+appId: com.buildom.app
+---
+- extendedWaitUntil: { visible: 'Buildom push check', timeout: 30000 }
+- takeScreenshot: p02-notification
+- tapOn: 'Buildom push check'
+- extendedWaitUntil: { visible: 'Report a problem', timeout: 60000 }
+- takeScreenshot: p03-opened
+# The home screen must be underneath.
+- back
+- extendedWaitUntil: { visible: 'Namaste, .*', timeout: 30000 }

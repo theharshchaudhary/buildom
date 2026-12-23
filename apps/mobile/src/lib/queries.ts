@@ -14,6 +14,11 @@ export interface PublicConfig {
   buildCostBasic?: number;
   buildCostStandard?: number;
   buildCostPremium?: number;
+  referralReward?: number;
+  /** Null until staff set up push notifications. */
+  push?: { projectId: string; appId: string; apiKey: string; senderId: string } | null;
+  /** Whether the server can send email. */
+  email?: boolean;
 }
 export const usePublicConfig = () =>
   useQuery({ queryKey: ['config'], queryFn: () => api<PublicConfig>('GET', '/config', { auth: false }) });

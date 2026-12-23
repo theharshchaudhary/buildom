@@ -6,8 +6,8 @@ import { AdminController } from './admin/admin.controller';
 import { ManagementController } from './admin/management.controller';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
-import { SmsService } from './auth/sms.service';
 import { CategoriesController } from './catalog/categories.controller';
+import { ChannelsController } from './channels/channels.controller';
 import { Public } from './common/auth.decorators';
 import { AuthGuard } from './common/auth.guard';
 import { CommonModule } from './common/common.module';
@@ -19,7 +19,10 @@ import { MarketplaceController } from './marketplace/marketplace.controller';
 import { PaymentsController } from './marketplace/payments.controller';
 import { MaterialsController } from './materials/materials.controller';
 import { OrdersController } from './materials/orders.controller';
+import { ShopReviewsController } from './materials/shop-reviews.controller';
 import { ProjectsController } from './projects/projects.controller';
+import { ReferralsController } from './referrals/referrals.controller';
+import { ReferralsService } from './referrals/referrals.service';
 import { PublicConfigController, SettingsController } from './settings/settings.controller';
 import { ComplaintsController } from './support/complaints.controller';
 import { UsersController } from './users/users.controller';
@@ -55,11 +58,14 @@ class HealthController {
     ProjectsController,
     MaterialsController,
     OrdersController,
+    ShopReviewsController,
+    ReferralsController,
+    ChannelsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AuthService,
-    SmsService,
+    ReferralsService,
     WorkersService,
     JobsService,
     BookingsService,

@@ -14,6 +14,7 @@ export interface Stats {
   averageBookingValue: number;
   activeCategories: number;
   pendingShops: number;
+  referralsToPay: number;
 }
 
 /** Nepal-time days, oldest first, and this week against the one before. */
@@ -113,6 +114,7 @@ export interface UserDetail {
   id: string;
   phone: string;
   email: string | null;
+  emailVerifiedAt: string | null;
   fullName: string;
   role: Role;
   status: AccountStatus;
@@ -204,6 +206,8 @@ export interface ShopRow {
   city: string | null;
   panNo: string | null;
   isOpen: boolean;
+  ratingAvg: number;
+  ratingCount: number;
   status: ShopStatus;
   updatedAt: string;
   user: { id: string; fullName: string; phone: string };
@@ -232,6 +236,21 @@ export interface OrderRow {
   buyer: { id: string; fullName: string };
   shop: { id: string; name: string };
   items: { id: string; name: string; quantity: number }[];
+}
+export interface OrderDetail extends Omit<OrderRow, 'items' | 'buyer' | 'shop'> {
+  addressText: string | null;
+  note: string | null;
+  deliveryFee: number;
+  acceptedAt: string | null;
+  deliveredAt: string | null;
+  paidMethod: string | null;
+  commissionAmount: number;
+  commissionPaidAt: string | null;
+  buyer: { id: string; fullName: string; phone: string };
+  shop: { id: string; name: string; user: { phone: string } };
+  project: { id: string; name: string } | null;
+  review: { rating: number; comment: string | null } | null;
+  items: { id: string; name: string; unit: string; price: number; quantity: number }[];
 }
 
 export interface CategoryRow {

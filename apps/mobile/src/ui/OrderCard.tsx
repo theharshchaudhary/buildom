@@ -28,6 +28,7 @@ export function OrderCard({ order: o, forShop }: { order: MaterialOrder; forShop
       <Text color={colors.textMuted} numberOfLines={2}>
         {o.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}
       </Text>
+      {o.unreadMessages ? <Badge label={t('booking.newMessages', { count: o.unreadMessages })} tone="accent" icon="chatbubble-ellipses" /> : null}
       <Row style={{ justifyContent: 'space-between' }}>
         <View style={{ flex: 1 }}>
           <Text variant="caption" color={colors.textMuted}>

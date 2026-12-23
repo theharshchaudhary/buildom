@@ -16,6 +16,7 @@ import type { AuthUser } from '../common/auth.decorators';
 import { ActivityService, NotificationsService } from '../common/common.module';
 import { badRequest, conflict, forbidden, notFound } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
+import { ReferralsService } from '../referrals/referrals.service';
 import { SettingsService } from '../settings/settings.service';
 import { MIN_SEARCHABLE_LEVEL } from '../workers/workers.service';
 import { CancellationPolicy } from './cancellation.policy';
@@ -72,6 +73,7 @@ export class BookingsService {
     private readonly activity: ActivityService,
     private readonly notifications: NotificationsService,
     private readonly settings: SettingsService,
+    private readonly referrals: ReferralsService,
   ) {}
 
   private async respondBy() {
@@ -292,6 +294,7 @@ export class BookingsService {
     for (const uid of recipients) {
       await this.notifications.notify(uid, EVENT_FOR[action], { entityType: 'Booking', entityId: id });
     }
+    if (to === 'COMPLETED') await this.referrals.finished(b.customerId, b.worker.userId);
     if (action === 'COMPLETE') {
       await this.notifications.notify(b.customerId, 'review.requested', { entityType: 'Booking', entityId: id });
     }

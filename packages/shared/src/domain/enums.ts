@@ -25,6 +25,7 @@ export type Locale = (typeof Locale)[keyof typeof Locale];
 export const OtpPurpose = {
   SIGNUP: 'SIGNUP',
   RESET_PASSWORD: 'RESET_PASSWORD',
+  VERIFY_EMAIL: 'VERIFY_EMAIL',
 } as const;
 export type OtpPurpose = (typeof OtpPurpose)[keyof typeof OtpPurpose];
 
@@ -84,6 +85,10 @@ export type ShopStatus = (typeof SHOP_STATUSES)[number];
 
 export const ORDER_STATUSES = ['PLACED', 'ACCEPTED', 'ON_THE_WAY', 'DELIVERED', 'REJECTED', 'CANCELLED'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+/** Friend signed up, friend finished a first job or order, reward paid, or turned down by staff. */
+export const REFERRAL_STATUSES = ['JOINED', 'EARNED', 'PAID', 'REJECTED'] as const;
+export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
+
 /** Who can move a material order where. A paid order can no longer be called off. */
 export const ORDER_ACTIONS = {
   ACCEPT: { from: ['PLACED'], to: 'ACCEPTED', by: 'SUPPLIER' },

@@ -8,7 +8,7 @@ import { useLocation } from '../lib/useLocation';
 import { Chip } from '../ui/Chip';
 import { ListEmpty } from '../ui/ListEmpty';
 import { PRODUCT_ICON, ProductImage } from '../ui/ProductImage';
-import { Card, Row, Text, TextField, colors, spacing } from '../ui';
+import { Card, Rating, Row, Text, TextField, colors, spacing } from '../ui';
 
 /** Building materials from every approved shop. Tapping one opens its shop, where the order is made. */
 export default function Materials() {
@@ -65,6 +65,7 @@ export default function Materials() {
                 <Text variant="caption" color={colors.textMuted} numberOfLines={1}>
                   {[p.shop.name, p.shop.city, p.distanceKm !== null ? t('common.km', { value: p.distanceKm }) : null].filter(Boolean).join(' · ')}
                 </Text>
+                {p.shop.ratingCount ? <Rating value={p.shop.ratingAvg ?? 0} count={p.shop.ratingCount} /> : null}
                 {p.delivers === false ? (
                   <Text variant="caption" color={colors.warningText}>
                     {t('shop.tooFar')}

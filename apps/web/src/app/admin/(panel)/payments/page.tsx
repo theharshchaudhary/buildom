@@ -21,6 +21,7 @@ interface PaymentRow {
 interface Commission {
   totals: { due: number; collected: number; paidToWorkers: number };
   rows: { workerId: string; user: { id: string; fullName: string; phone: string }; bookings: number; amount: number }[];
+  shops: { shopId: string; name: string; phone: string; orders: number; amount: number }[];
 }
 const FILTERS: { value: PaymentStatus | undefined; label: string }[] = [
   { value: undefined, label: 'All' },
@@ -39,10 +40,14 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     api<Commission>('GET', '/admin/commission'),
     api<{ role: string }>('GET', '/me'),
   ]);
-  const { totals, rows } = commission;
+  const { totals } = commission;
+  const rows = [
+    ...commission.rows.map((r) => ({ id: r.workerId, kind: 'worker', name: r.user.fullName, href: `/admin/users/${r.user.id}`, phone: r.user.phone, what: `${r.bookings} ${r.bookings === 1 ? 'job' : 'jobs'}`, amount: r.amount })),
+    ...commission.shops.map((s) => ({ id: s.shopId, kind: 'shop', name: s.name, href: `/admin/shops/${s.shopId}`, phone: s.phone, what: `${s.orders} material ${s.orders === 1 ? 'order' : 'orders'}`, amount: s.amount })),
+  ].sort((a, b) => b.amount - a.amount);
   return (
     <>
-      <PageHeader title="Payments" description="Customers pay workers directly. This is what they recorded, and the commission workers owe Buildom. Set the commission under Rules." />
+      <PageHeader title="Payments" description="Customers pay workers and shops directly. This is what they recorded, and the commission owed to Buildom. Set the commission under Rules." />
       <dl className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         {[
           ['Paid to workers', npr(totals.paidToWorkers)],
@@ -60,20 +65,21 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         <Sheet title="Commission owed" className="mb-6">
           <ul className="divide-y divide-rule">
             {rows.map((r) => (
-              <li key={r.workerId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-[15px]">
+              <li key={r.kind + r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-[15px]">
                 <span>
-                  <Link href={`/admin/users/${r.user.id}`} className="font-semibold text-navy-700 hover:underline">
-                    {r.user.fullName}
+                  <Link href={r.href} className="font-semibold text-navy-700 hover:underline">
+                    {r.name}
                   </Link>
                   <span className="block text-[14px] text-ink-muted">
-                    {phone(r.user.phone)}, {r.bookings} {r.bookings === 1 ? 'job' : 'jobs'}
+                    {phone(r.phone)}, {r.what}
                   </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-3">
                   <span className="font-semibold tabular-nums">{npr(r.amount)}</span>
                   {me.role === 'ADMIN' ? (
                     <ActionForm action={collectCommission} className="flex flex-wrap gap-2">
-                      <input type="hidden" name="workerId" value={r.workerId} />
+                      <input type="hidden" name="id" value={r.id} />
+                      <input type="hidden" name="kind" value={r.kind} />
                       <input type="hidden" name="amount" value={r.amount} />
                       <input name="reference" aria-label="Reference" placeholder="Reference (optional)" className={`${input} w-44`} />
                       <Submit className={btn.secondary}>Mark as paid</Submit>

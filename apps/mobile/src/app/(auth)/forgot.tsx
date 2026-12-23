@@ -8,20 +8,20 @@ import type { OtpSent } from '../../lib/types';
 import { useApiForm } from '../../lib/useApiForm';
 import { Button, ErrorBanner, Screen, Text, TextField, colors, spacing } from '../../ui';
 
-/** Password reset: phone → SMS code + new password. */
+/** Password reset: phone → code by SMS or email + new password. */
 export default function Forgot() {
   const { t } = useI18n();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<'sms' | 'email' | null>(null);
   const { fieldErrors, formError, submitting, submit } = useApiForm();
 
   const onSend = () =>
     submit(passwordResetStartSchema, { phone }, async (data) => {
       const res = await api<OtpSent>('POST', '/auth/password-reset/start', { body: data, auth: false });
       if (res.devCode) setCode(res.devCode);
-      setSent(true);
+      setSent(res.via ?? 'sms');
     });
 
   const onReset = () =>
@@ -53,6 +53,7 @@ export default function Forgot() {
       />
       {sent ? (
         <>
+          <Text color={colors.textMuted}>{t(sent === 'email' ? 'auth.codeByEmail' : 'auth.codeBySms')}</Text>
           <TextField
             label={t('auth.otpTitle')}
             value={code}

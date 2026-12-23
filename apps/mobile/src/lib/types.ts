@@ -22,6 +22,8 @@ export interface OtpSent {
   cooldownSeconds: number;
   /** Only in development, when the API prints SMS to its log. */
   devCode?: string;
+  /** How a password-reset code was sent. Missing from older servers. */
+  via?: 'sms' | 'email';
 }
 
 export interface Category {
@@ -235,7 +237,7 @@ export interface Product {
   imageUrl: string | null;
 }
 export interface ProductCard extends Product {
-  shop: { id: string; name: string; city: string | null };
+  shop: { id: string; name: string; city: string | null; ratingAvg?: number; ratingCount?: number };
   distanceKm: number | null;
   /** Null when we don't know where the buyer is. */
   delivers: boolean | null;
@@ -249,6 +251,9 @@ export interface Shop {
   deliveryKm: number;
   deliveryFee: number;
   freeDeliveryFrom: number | null;
+  /** Missing from older servers, like the other optional fields below. */
+  ratingAvg?: number;
+  ratingCount?: number;
   products: Product[];
 }
 export interface MyShop extends Shop {
@@ -258,6 +263,7 @@ export interface MyShop extends Shop {
   isOpen: boolean;
   status: ShopStatus;
   statusNote: string | null;
+  commissionDue?: number;
   products: (Product & { hidden: boolean })[];
 }
 export interface MaterialOrder {
@@ -280,4 +286,10 @@ export interface MaterialOrder {
   project: { id: string; name: string } | null;
   availableActions: OrderAction[];
   canMarkPaid: boolean;
+  unreadMessages?: number;
+  review?: { rating: number; comment: string | null } | null;
+  canReview?: boolean;
+  /** Only sent to the shop. */
+  commissionAmount?: number | null;
+  commissionPaidAt?: string | null;
 }

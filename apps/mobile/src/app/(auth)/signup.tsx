@@ -22,11 +22,12 @@ export default function Signup() {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const { fieldErrors, formError, submitting, submit } = useApiForm();
 
   const onSubmit = () =>
-    submit(detailsSchema, { role, fullName, phone, password, locale }, async (data) => {
-      const sent = await api<OtpSent>('POST', '/auth/signup/start', { body: { phone: data.phone }, auth: false });
+    submit(detailsSchema, { role, fullName, phone, password, locale, referralCode }, async (data) => {
+      const sent = await api<OtpSent>('POST', '/auth/signup/start', { body: { phone: data.phone, referralCode: data.referralCode }, auth: false });
       setPendingSignup({ ...data, devCode: sent.devCode, cooldownSeconds: sent.cooldownSeconds });
       router.push('/verify');
     });
@@ -99,6 +100,18 @@ export default function Signup() {
         autoComplete="new-password"
         error={fieldErrors.password}
       />
+      <TextField
+        label={t('auth.referralCode')}
+        value={referralCode}
+        onChangeText={setReferralCode}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={20}
+        error={fieldErrors.referralCode}
+      />
+      <Text variant="caption" color={colors.textMuted}>
+        {t('auth.referralHint')}
+      </Text>
 
       <Button title={t('auth.sendCode')} kind="accent" loading={submitting} onPress={onSubmit} />
       <Row style={{ justifyContent: 'center' }}>

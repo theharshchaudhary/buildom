@@ -38,7 +38,7 @@ export default function Verify() {
 
   const onResend = async () => {
     try {
-      const sent = await api<OtpSent>('POST', '/auth/signup/start', { body: { phone: pending.phone }, auth: false });
+      const sent = await api<OtpSent>('POST', '/auth/signup/start', { body: { phone: pending.phone, referralCode: pending.referralCode }, auth: false });
       setPendingSignup({ ...pending, devCode: sent.devCode });
       if (sent.devCode) setCode(sent.devCode);
       setCooldown(sent.cooldownSeconds);

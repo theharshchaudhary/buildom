@@ -1,20 +1,24 @@
 import { updateProfileSchema } from '@buildom/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, Switch, View } from 'react-native';
 import { goBack } from '../lib/goBack';
 import { api, mediaUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
+import { usePublicConfig } from '../lib/queries';
 import { appendFile, pickImages } from '../lib/upload';
 import { useApiForm } from '../lib/useApiForm';
-import { Avatar, Button, ErrorBanner, Screen, Text, TextField, colors, spacing } from '../ui';
+import { EmailField } from '../ui/EmailField';
+import { Avatar, Button, ErrorBanner, Row, Screen, Text, TextField, colors, spacing } from '../ui';
 
 interface Me {
   fullName: string;
   email: string | null;
   avatarUrl: string | null;
+  emailVerifiedAt?: string | null;
+  emailUpdates?: boolean;
 }
 
 export default function EditProfile() {
@@ -27,8 +31,15 @@ export default function EditProfile() {
   const [uploading, setUploading] = useState(false);
   const { fieldErrors, formError, submitting, submit, setFormError } = useApiForm();
 
+  const [emailUpdates, setEmailUpdates] = useState(true);
+  const canEmail = usePublicConfig().data?.email === true;
+
+  // Fill in the form once. A later refresh must not undo what is being typed.
+  const filled = useRef(false);
   useEffect(() => {
-    if (me.data) {
+    if (me.data && !filled.current) {
+      filled.current = true;
+      setEmailUpdates(me.data.emailUpdates ?? true);
       setFullName(me.data.fullName);
       setEmail(me.data.email ?? '');
     }
@@ -65,14 +76,20 @@ export default function EditProfile() {
       </View>
       <ErrorBanner message={formError} />
       <TextField label={t('auth.fullName')} value={fullName} onChangeText={setFullName} error={fieldErrors.fullName} autoComplete="name" />
-      <TextField label={t('profile.email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" error={fieldErrors.email} />
+      <EmailField value={email} onChange={setEmail} saved={me.data?.email ?? null} confirmed={!!me.data?.emailVerifiedAt} error={fieldErrors.email} />
+      {canEmail && email.trim() ? (
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={{ flex: 1 }}>{t('profile.emailUpdates')}</Text>
+          <Switch value={emailUpdates} onValueChange={setEmailUpdates} accessibilityLabel={t('profile.emailUpdates')} trackColor={{ true: colors.primary, false: colors.borderStrong }} thumbColor="#fff" />
+        </Row>
+      ) : null}
       <TextField label={t('auth.phone')} value={(user?.phone ?? '').replace('+977', '')} prefix="+977" editable={false} />
       <Button
         title={t('common.save')}
         kind="accent"
         loading={submitting}
         onPress={() =>
-          submit(updateProfileSchema, { fullName, email: email.trim() || null }, async (data) => {
+          submit(updateProfileSchema, { fullName, email: email.trim() || null, ...(canEmail ? { emailUpdates } : {}) }, async (data) => {
             await api('PATCH', '/me', { body: data });
             if (data.fullName) updateUser({ fullName: data.fullName });
             await qc.invalidateQueries({ queryKey: ['me'] });

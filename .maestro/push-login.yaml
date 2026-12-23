@@ -1,0 +1,17 @@
+# First half of the push check (see push.sh): only logs in.
+appId: com.buildom.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: 'EN', timeout: 90000 }
+- tapOn: 'EN'
+- tapOn: 'I already have an account'
+- tapOn: { id: 'login-phone' }
+- inputText: '9841000001'
+- hideKeyboard
+- tapOn: { id: 'login-password' }
+- inputText: 'buildom123'
+- hideKeyboard
+- tapOn: { text: 'Log in', below: 'Forgot password.*' }
+- extendedWaitUntil: { visible: 'Namaste, .*', timeout: 60000 }
+- takeScreenshot: p01-home

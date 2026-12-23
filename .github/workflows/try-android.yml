@@ -1,7 +1,8 @@
 name: Try the APK on Android
 
 # Installs an APK built by android-apk.yml on a cloud Android phone, logs in
-# with the demo accounts and walks the main screens. Screenshots are attached.
+# with the demo accounts and walks the main screens. A third phone checks that a
+# push notification shows and opens the right screen. Screenshots are attached.
 # It runs after every APK build, or on an earlier build with:
 #   gh workflow run try-android.yml -f run_id=<id of the APK run>
 
@@ -28,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        role: [customer, worker]
+        role: [customer, worker, push]
     steps:
       - uses: actions/checkout@v4
 
@@ -66,7 +67,7 @@ jobs:
           script: |
             adb shell settings put global hide_error_dialogs 1
             adb install buildom.apk
-            maestro test --test-output-dir shots .maestro/${{ matrix.role }}.yaml || (adb logcat -d -t 3000 > logcat.txt; adb exec-out screencap -p > failed.png; exit 1)
+            ${{ matrix.role == 'push' && 'bash .maestro/push.sh' || format('maestro test --test-output-dir shots .maestro/{0}.yaml', matrix.role) }} || (adb logcat -d -t 3000 > logcat.txt; adb exec-out screencap -p > failed.png; exit 1)
 
       - uses: actions/upload-artifact@v4
         if: always()

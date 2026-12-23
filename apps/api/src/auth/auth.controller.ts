@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import {
   loginSchema,
+  logoutSchema,
   passwordResetCompleteSchema,
   passwordResetStartSchema,
   refreshSchema,
@@ -22,8 +23,8 @@ export class AuthController {
 
   @Post('signup/start')
   @HttpCode(200)
-  signupStart(@Body(zod(signupStartSchema)) body: { phone: string }) {
-    return this.auth.signupStart(body.phone);
+  signupStart(@Body(zod(signupStartSchema)) body: z.infer<typeof signupStartSchema>) {
+    return this.auth.signupStart(body.phone, body.referralCode);
   }
 
   @Post('signup/complete')
@@ -57,7 +58,7 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(200)
-  logout(@Body(zod(refreshSchema)) body: { refreshToken: string }) {
-    return this.auth.logout(body.refreshToken);
+  logout(@Body(zod(logoutSchema)) body: z.infer<typeof logoutSchema>) {
+    return this.auth.logout(body.refreshToken, body.pushToken);
   }
 }

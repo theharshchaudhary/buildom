@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, Submit } from '@/components/ActionForm';
+import { Messages, type Thread } from '@/components/Messages';
 import { BookingPill, LevelPill, PAY_METHOD, PaymentPill, Pill, Sheet, bookingStatusLabel, btn, textarea } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { dateTime, npr, phone } from '@/lib/format';
@@ -31,10 +32,6 @@ const EVENT_LABEL: Record<string, string> = {
 const ACTOR_LABEL: Record<string, string> = { CUSTOMER: 'customer', WORKER: 'worker', ADMIN: 'staff', SYSTEM: 'system' };
 
 const PAY_LABEL = { FIXED: 'Whole job', HOURLY: 'By the hour', HALF_DAY: 'Half day', FULL_DAY: 'Full day' };
-
-interface Thread {
-  messages: { id: string; body: string; createdAt: string; sender: { fullName: string } }[];
-}
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ messages?: string }> }) {
   const { id } = await params;
@@ -139,27 +136,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         </div>
 
         <div className="space-y-6">
-          <Sheet title="Messages">
-            {!thread ? (
-              <div className="space-y-3 px-5 py-4 text-[15px]">
-                <p className="text-ink-muted">Private between the customer and worker. Opening them is recorded in the audit log.</p>
-                <Link href={`/admin/bookings/${b.id}?messages=1`} prefetch={false} className={btn.secondary}>
-                  Read messages
-                </Link>
-              </div>
-            ) : thread.messages.length === 0 ? (
-              <p className="px-5 py-4 text-[15px] text-ink-muted">They have not written to each other.</p>
-            ) : (
-              <ol className="max-h-96 divide-y divide-rule overflow-y-auto">
-                {thread.messages.map((m) => (
-                  <li key={m.id} className="px-5 py-2.5 text-[15px]">
-                    <span className="font-semibold">{m.sender.fullName}</span> <span className="text-[13px] text-ink-muted">{dateTime(m.createdAt)}</span>
-                    <p className="whitespace-pre-line">{m.body}</p>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Sheet>
+          <Messages thread={thread} href={`/admin/bookings/${b.id}?messages=1`} between="the customer and worker" />
           {actions.length ? (
             <Sheet title={b.status === 'DISPUTED' ? 'Settle the dispute' : 'Staff actions'}>
               <ActionForm action={bookingAction} className="space-y-3 p-5">

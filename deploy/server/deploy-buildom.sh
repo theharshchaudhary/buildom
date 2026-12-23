@@ -23,7 +23,7 @@ if ! ssh harsh-server 'test -f ~/apps/buildom/shared/.env'; then
     "ACCESS_TOKEN_TTL=15m" \
     "REFRESH_TOKEN_TTL_DAYS=30" \
     "REFRESH_REUSE_GRACE_SECONDS=20" \
-    "# No SMS provider yet: private friend test only. Use SMS_PROVIDER=sparrow before launch." \
+    "# No SMS provider yet: private friend test only. Before launch, turn on SMS in the admin panel." \
     "SMS_PROVIDER=console" \
     "DEMO_ALLOW_CONSOLE_OTP=true" \
     "UPLOAD_DIR=/home/harsh/apps/buildom/shared/uploads" \

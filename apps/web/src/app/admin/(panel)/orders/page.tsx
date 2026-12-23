@@ -54,7 +54,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               {data.items.map((o) => (
                 <tr key={o.id}>
                   <td className={td}>
-                    <span className="font-semibold">{o.id.slice(-6).toUpperCase()}</span>
+                    <Link href={`/admin/orders/${o.id}`} className="font-semibold text-navy-700 hover:underline">
+                      {o.id.slice(-6).toUpperCase()}
+                    </Link>
                     <span className="block text-[14px] text-ink-muted">{o.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}</span>
                   </td>
                   <td className={td}>

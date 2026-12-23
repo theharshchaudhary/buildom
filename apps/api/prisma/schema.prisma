@@ -30,6 +30,7 @@ enum AccountStatus {
 enum OtpPurpose {
   SIGNUP
   RESET_PASSWORD
+  VERIFY_EMAIL
 }
 
 enum VerificationStatus {
@@ -107,6 +108,19 @@ enum OrderStatus {
   DELIVERED
   REJECTED
   CANCELLED
+}
+
+enum ReferralStatus {
+  JOINED
+  EARNED
+  PAID
+  REJECTED
+}
+
+enum Channel {
+  PUSH
+  SMS
+  EMAIL
 }
 
 enum DocumentStatus {
@@ -189,41 +203,51 @@ enum ComplaintStatus {
 // ---------- identity ----------
 
 model User {
-  id           String        @id @default(cuid())
-  phone        String        @unique // E.164, +977XXXXXXXXXX
+  id              String        @id @default(cuid())
+  phone           String        @unique // E.164, +977XXXXXXXXXX
   phoneVerifiedAt DateTime?
-  email        String?       @unique
-  passwordHash String
-  fullName     String
-  avatarKey    String?
-  role         Role
-  status       AccountStatus @default(ACTIVE)
-  locale       String        @default("en")
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  email           String?       @unique
+  /// Mail only goes to addresses confirmed with a code.
+  emailVerifiedAt DateTime?
+  emailUpdates    Boolean       @default(true)
+  /// Made the first time the person opens the invite screen.
+  referralCode    String?       @unique
+  passwordHash    String
+  fullName        String
+  avatarKey       String?
+  role            Role
+  status          AccountStatus @default(ACTIVE)
+  locale          String        @default("en")
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
-  addresses       Address[]
-  workerProfile   WorkerProfile?
-  refreshTokens   RefreshToken[]
-  jobs            Job[]           @relation("CustomerJobs")
-  projects        Project[]
-  shop            Shop?
-  materialOrders  MaterialOrder[]
-  customerBookings Booking[]      @relation("CustomerBookings")
-  reviewsWritten  Review[]        @relation("ReviewAuthor")
-  complaints      Complaint[]     @relation("ComplaintAuthor")
-  complaintsAgainst Complaint[]   @relation("ComplaintAgainst")
-  notifications   Notification[]
-  activity        ActivityLog[]
-  messages        Message[]
-  payments        Payment[]
-  docsReviewed    VerificationDocument[] @relation("DocReviewer")
+  addresses         Address[]
+  workerProfile     WorkerProfile?
+  refreshTokens     RefreshToken[]
+  jobs              Job[]                  @relation("CustomerJobs")
+  projects          Project[]
+  shop              Shop?
+  materialOrders    MaterialOrder[]
+  shopReviews       ShopReview[]
+  pushTokens        PushToken[]
+  referralsMade     Referral[]             @relation("Referrer")
+  referredBy        Referral?              @relation("Friend")
+  customerBookings  Booking[]              @relation("CustomerBookings")
+  reviewsWritten    Review[]               @relation("ReviewAuthor")
+  complaints        Complaint[]            @relation("ComplaintAuthor")
+  complaintsAgainst Complaint[]            @relation("ComplaintAgainst")
+  notifications     Notification[]
+  activity          ActivityLog[]
+  messages          Message[]
+  payments          Payment[]
+  docsReviewed      VerificationDocument[] @relation("DocReviewer")
 
   @@index([role, status])
 }
 
 model OtpCode {
   id         String     @id @default(cuid())
+  /// The phone number, or the email address for VERIFY_EMAIL.
   phone      String
   purpose    OtpPurpose
   codeHash   String
@@ -247,6 +271,35 @@ model RefreshToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+/// A phone that shows notifications for whoever is logged in on it.
+model PushToken {
+  token  String   @id
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// One friend who signed up with someone's code.
+model Referral {
+  id         String         @id @default(cuid())
+  referrerId String
+  referrer   User           @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  friendId   String         @unique
+  friend     User           @relation("Friend", fields: [friendId], references: [id], onDelete: Cascade)
+  status     ReferralStatus @default(JOINED)
+  /// NPR, fixed when it is earned.
+  reward     Int            @default(0)
+  note       String? // payment reference, or why staff turned it down
+  earnedAt   DateTime?
+  settledAt  DateTime?
+  createdAt  DateTime       @default(now())
+
+  @@index([referrerId])
+  @@index([status, earnedAt])
 }
 
 model Address {
@@ -320,12 +373,12 @@ model WorkerProfile {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  skills    WorkerSkill[]
-  portfolio PortfolioItem[]
-  documents VerificationDocument[]
-  quotes    Quote[]
-  bookings  Booking[]       @relation("WorkerBookings")
-  jobsTargeted Job[]        @relation("TargetWorker")
+  skills       WorkerSkill[]
+  portfolio    PortfolioItem[]
+  documents    VerificationDocument[]
+  quotes       Quote[]
+  bookings     Booking[]              @relation("WorkerBookings")
+  jobsTargeted Job[]                  @relation("TargetWorker")
 
   @@index([verificationStatus])
   @@index([isAvailable, verificationLevel])
@@ -376,32 +429,32 @@ model VerificationDocument {
 // ---------- marketplace ----------
 
 model Job {
-  id                String        @id @default(cuid())
+  id                String          @id @default(cuid())
   customerId        String
-  customer          User          @relation("CustomerJobs", fields: [customerId], references: [id])
+  customer          User            @relation("CustomerJobs", fields: [customerId], references: [id])
   categoryId        String
   category          ServiceCategory @relation(fields: [categoryId], references: [id])
   title             String
   description       String
   addressId         String?
-  address           Address?      @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  address           Address?        @relation(fields: [addressId], references: [id], onDelete: SetNull)
   addressText       String?
   lat               Float?
   lng               Float?
   preferredDate     DateTime?
-  preferredTimeSlot TimeSlot      @default(ANY)
+  preferredTimeSlot TimeSlot        @default(ANY)
   estimatedDuration String?
   budgetMin         Int?
   budgetMax         Int?
   attachmentKeys    String[]
   // set for direct requests to one provider; null = open marketplace posting
   targetWorkerId    String?
-  targetWorker      WorkerProfile? @relation("TargetWorker", fields: [targetWorkerId], references: [id])
+  targetWorker      WorkerProfile?  @relation("TargetWorker", fields: [targetWorkerId], references: [id])
   projectId         String?
-  project           Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  status            JobStatus     @default(OPEN)
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  project           Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  status            JobStatus       @default(OPEN)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   quotes   Quote[]
   bookings Booking[]
@@ -428,45 +481,45 @@ model Quote {
   booking Booking?
 
   /// The customer's suggested price, until the worker answers.
-  counterAmount     Int?
-  counterDeclined   Boolean       @default(false)
+  counterAmount   Int?
+  counterDeclined Boolean @default(false)
 
   // one quote per provider per job; the price on it can be negotiated
   @@unique([jobId, workerId])
 }
 
 model Booking {
-  id             String        @id @default(cuid())
-  jobId          String
-  job            Job           @relation(fields: [jobId], references: [id])
-  customerId     String
-  customer       User          @relation("CustomerBookings", fields: [customerId], references: [id])
-  workerId       String
-  worker         WorkerProfile @relation("WorkerBookings", fields: [workerId], references: [id])
-  quoteId        String?       @unique
-  quote          Quote?        @relation(fields: [quoteId], references: [id])
-  status         BookingStatus @default(REQUESTED)
-  scheduledAt    DateTime?
-  agreedAmount   Int? // NPR, including any emergency fee
-  pricingModel   PricingModel  @default(FIXED)
-  hours          Int?
-  isEmergency    Boolean       @default(false)
-  emergencyFee   Int           @default(0)
+  id               String        @id @default(cuid())
+  jobId            String
+  job              Job           @relation(fields: [jobId], references: [id])
+  customerId       String
+  customer         User          @relation("CustomerBookings", fields: [customerId], references: [id])
+  workerId         String
+  worker           WorkerProfile @relation("WorkerBookings", fields: [workerId], references: [id])
+  quoteId          String?       @unique
+  quote            Quote?        @relation(fields: [quoteId], references: [id])
+  status           BookingStatus @default(REQUESTED)
+  scheduledAt      DateTime?
+  agreedAmount     Int? // NPR, including any emergency fee
+  pricingModel     PricingModel  @default(FIXED)
+  hours            Int?
+  isEmergency      Boolean       @default(false)
+  emergencyFee     Int           @default(0)
   /// New price suggested by the worker, until the customer answers.
-  proposedAmount Int?
-  proposedReason String?
+  proposedAmount   Int?
+  proposedReason   String?
   /// Buildom's share, fixed when the job completes.
-  commissionAmount Int         @default(0)
+  commissionAmount Int           @default(0)
   commissionPaidAt DateTime?
-  respondBy      DateTime // provider must approve before this
-  confirmedAt    DateTime?
-  startedAt      DateTime?
-  completedAt    DateTime?
-  cancelledAt    DateTime?
-  cancelledBy    Role?
-  statusReason   String?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  respondBy        DateTime // provider must approve before this
+  confirmedAt      DateTime?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  cancelledBy      Role?
+  statusReason     String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   events     BookingEvent[]
   payments   Payment[]
@@ -479,18 +532,21 @@ model Booking {
   @@index([status, respondBy])
 }
 
-/// Chat between the customer and worker of a booking.
+/// Chat about one booking or one material order. Exactly one of the two is set.
 model Message {
-  id        String    @id @default(cuid())
-  bookingId String
-  booking   Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  id        String         @id @default(cuid())
+  bookingId String?
+  booking   Booking?       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  orderId   String?
+  order     MaterialOrder? @relation(fields: [orderId], references: [id], onDelete: Cascade)
   senderId  String
-  sender    User      @relation(fields: [senderId], references: [id])
+  sender    User           @relation(fields: [senderId], references: [id])
   body      String
   readAt    DateTime?
-  createdAt DateTime  @default(now())
+  createdAt DateTime       @default(now())
 
   @@index([bookingId, createdAt])
+  @@index([orderId, createdAt])
 }
 
 /// Money one person says changed hands. Buildom never holds it.
@@ -630,11 +686,14 @@ model Shop {
   isOpen           Boolean    @default(true)
   status           ShopStatus @default(DRAFT)
   statusNote       String? // why staff rejected it
+  ratingAvg        Float      @default(0)
+  ratingCount      Int        @default(0)
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
   products Product[]
   orders   MaterialOrder[]
+  reviews  ShopReview[]
 
   @@index([status, updatedAt])
 }
@@ -662,34 +721,56 @@ model Product {
 }
 
 model MaterialOrder {
-  id           String         @id @default(cuid())
-  buyerId      String
-  buyer        User           @relation(fields: [buyerId], references: [id])
-  shopId       String
-  shop         Shop           @relation(fields: [shopId], references: [id])
-  projectId    String?
-  project      Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  status       OrderStatus    @default(PLACED)
-  addressText  String?
-  lat          Float?
-  lng          Float?
-  note         String?
-  itemsTotal   Int
-  deliveryFee  Int
-  total        Int
-  statusReason String?
-  acceptedAt   DateTime?
-  deliveredAt  DateTime?
-  paidAt       DateTime?
-  paidMethod   PaymentMethod?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id               String         @id @default(cuid())
+  buyerId          String
+  buyer            User           @relation(fields: [buyerId], references: [id])
+  shopId           String
+  shop             Shop           @relation(fields: [shopId], references: [id])
+  projectId        String?
+  project          Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  status           OrderStatus    @default(PLACED)
+  addressText      String?
+  lat              Float?
+  lng              Float?
+  note             String?
+  itemsTotal       Int
+  deliveryFee      Int
+  total            Int
+  statusReason     String?
+  acceptedAt       DateTime?
+  deliveredAt      DateTime?
+  paidAt           DateTime?
+  paidMethod       PaymentMethod?
+  /// Buildom's share, fixed when the order is delivered.
+  commissionAmount Int            @default(0)
+  commissionPaidAt DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
-  items OrderItem[]
+  items    OrderItem[]
+  messages Message[]
+  review   ShopReview?
 
   @@index([buyerId, status])
   @@index([shopId, status])
   @@index([projectId])
+}
+
+/// From the buyer of a delivered order, once.
+model ShopReview {
+  id        String        @id @default(cuid())
+  orderId   String        @unique
+  order     MaterialOrder @relation(fields: [orderId], references: [id])
+  shopId    String
+  shop      Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User          @relation(fields: [authorId], references: [id])
+  rating    Int
+  comment   String?
+  hidden    Boolean       @default(false)
+  createdAt DateTime      @default(now())
+
+  @@index([shopId, createdAt])
 }
 
 /// Name and price as they were when ordered.
@@ -710,38 +791,38 @@ model OrderItem {
 // ---------- support & operations ----------
 
 model Complaint {
-  id          String          @id @default(cuid())
-  authorId    String
-  author      User            @relation("ComplaintAuthor", fields: [authorId], references: [id])
-  againstId   String?
-  against     User?           @relation("ComplaintAgainst", fields: [againstId], references: [id])
-  bookingId   String?
-  booking     Booking?        @relation(fields: [bookingId], references: [id])
-  type        ComplaintType
-  subject     String
-  description String
-  status      ComplaintStatus @default(OPEN)
-  resolution  String?
+  id           String          @id @default(cuid())
+  authorId     String
+  author       User            @relation("ComplaintAuthor", fields: [authorId], references: [id])
+  againstId    String?
+  against      User?           @relation("ComplaintAgainst", fields: [againstId], references: [id])
+  bookingId    String?
+  booking      Booking?        @relation(fields: [bookingId], references: [id])
+  type         ComplaintType
+  subject      String
+  description  String
+  status       ComplaintStatus @default(OPEN)
+  resolution   String?
   assignedToId String?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 
   @@index([status])
   @@index([authorId])
 }
 
 model Notification {
-  id        String    @id @default(cuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  event     String // e.g. booking.requested
-  titleKey  String
-  bodyKey   String
-  params    Json?
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event      String // e.g. booking.requested
+  titleKey   String
+  bodyKey    String
+  params     Json?
   entityType String?
-  entityId  String?
-  readAt    DateTime?
-  createdAt DateTime  @default(now())
+  entityId   String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
 
   @@index([userId, readAt])
 }
@@ -761,8 +842,23 @@ model ActivityLog {
   @@index([actorId])
 }
 
+/// Texts, emails and pushes sent, without their content. Kept for 30 days.
+model Delivery {
+  id        String   @id @default(cuid())
+  channel   Channel
+  event     String // booking.confirmed, code, test
+  target    String // partly hidden phone, email or person's name
+  ok        Boolean
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([channel, createdAt])
+  @@index([createdAt])
+}
+
 /// Business rules changed from the admin panel. Definitions and defaults are in
 /// packages/shared/src/domain/settings.ts; only overrides are stored.
+/// Keys starting with "channel." hold push, SMS and email settings (channels.ts).
 model AppSetting {
   key         String   @id
   value       Json

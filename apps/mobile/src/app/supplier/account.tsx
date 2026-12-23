@@ -10,7 +10,8 @@ export default function SupplierAccount() {
   return (
     <AccountScreen>
       <MenuGroup title={t('shop.shop')}>
-        <MenuRow icon="storefront-outline" label={t('shop.profileTitle')} hint={shop?.status === 'DRAFT' ? undefined : shop?.name} tone={!shop || shop.status === 'APPROVED' ? 'default' : 'attention'} onPress={() => router.push('/shop-profile')} last />
+        <MenuRow icon="storefront-outline" label={t('shop.profileTitle')} hint={shop?.status === 'DRAFT' ? undefined : shop?.name} tone={!shop || shop.status === 'APPROVED' ? 'default' : 'attention'} onPress={() => router.push('/shop-profile')} last={!shop?.ratingCount} />
+        {shop?.ratingCount ? <MenuRow icon="star-outline" label={t('shop.reviews')} hint={`${shop.ratingAvg?.toFixed(1)} (${shop.ratingCount})`} onPress={() => router.push({ pathname: '/shop-reviews/[id]', params: { id: shop.id } })} last /> : null}
       </MenuGroup>
     </AccountScreen>
   );

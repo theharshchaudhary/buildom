@@ -34,15 +34,17 @@ export function Text({
   style,
   children,
   numberOfLines,
+  selectable,
 }: {
   variant?: Variant;
   color?: string;
   style?: StyleProp<TextStyle>;
   children: ReactNode;
   numberOfLines?: number;
+  selectable?: boolean;
 }) {
   return (
-    <RNText numberOfLines={numberOfLines} style={[typography[variant], { color }, style]}>
+    <RNText numberOfLines={numberOfLines} selectable={selectable} style={[typography[variant], { color }, style]}>
       {children}
     </RNText>
   );

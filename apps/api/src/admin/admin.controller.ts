@@ -86,7 +86,7 @@ export class AdminController {
   @Get('stats')
   async stats() {
     const c = this.prisma;
-    const [customers, workers, verifiedWorkers, pendingVerification, bookingsByStatus, openComplaints, completedValue, activeCategories, pendingShops] =
+    const [customers, workers, verifiedWorkers, pendingVerification, bookingsByStatus, openComplaints, completedValue, activeCategories, pendingShops, referralsToPay] =
       await Promise.all([
         c.user.count({ where: { role: 'CUSTOMER' } }),
         c.user.count({ where: { role: 'WORKER' } }),
@@ -97,6 +97,7 @@ export class AdminController {
         c.booking.aggregate({ where: { status: 'COMPLETED' }, _sum: { agreedAmount: true }, _avg: { agreedAmount: true } }),
         c.serviceCategory.count({ where: { active: true } }),
         c.shop.count({ where: { status: 'PENDING' } }),
+        c.referral.count({ where: { status: 'EARNED', reward: { gt: 0 } } }),
       ]);
     const byStatus = Object.fromEntries(bookingsByStatus.map((b) => [b.status, b._count]));
     return {
@@ -111,6 +112,7 @@ export class AdminController {
       averageBookingValue: Math.round(completedValue._avg.agreedAmount ?? 0),
       activeCategories,
       pendingShops,
+      referralsToPay,
     };
   }
 
@@ -180,7 +182,7 @@ export class AdminController {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: {
-        id: true, phone: true, email: true, fullName: true, role: true, status: true, locale: true, createdAt: true,
+        id: true, phone: true, email: true, emailVerifiedAt: true, fullName: true, role: true, status: true, locale: true, createdAt: true,
         addresses: true,
         shop: { select: { id: true, name: true, status: true } },
         workerProfile: {

@@ -25,7 +25,7 @@ const hiddenSchema = z.object({ hidden: z.boolean() });
 
 /** What buyers may see. */
 const LIVE_SHOP = { status: 'APPROVED', isOpen: true, user: { status: 'ACTIVE' } } satisfies Prisma.ShopWhereInput;
-const cardShop = { select: { id: true, name: true, city: true, lat: true, lng: true, deliveryKm: true } } as const;
+const cardShop = { select: { id: true, name: true, city: true, lat: true, lng: true, deliveryKm: true, ratingAvg: true, ratingCount: true } } as const;
 
 /** Suppliers' shops and products: browsing, the supplier's own side, and staff checks. */
 @Controller()
@@ -63,7 +63,7 @@ export class MaterialsController {
         const km = q.lat !== undefined && q.lng !== undefined && shop.lat !== null && shop.lng !== null ? distanceKm(q.lat, q.lng, shop.lat, shop.lng) : null;
         return {
           ...this.present(p),
-          shop: { id: shop.id, name: shop.name, city: shop.city },
+          shop: { id: shop.id, name: shop.name, city: shop.city, ratingAvg: shop.ratingAvg, ratingCount: shop.ratingCount },
           distanceKm: km === null ? null : Math.round(km * 10) / 10,
           delivers: km === null ? null : km <= shop.deliveryKm,
         };
@@ -78,7 +78,7 @@ export class MaterialsController {
     const s = await this.prisma.shop.findFirst({
       where: { id, ...LIVE_SHOP },
       select: {
-        id: true, name: true, about: true, city: true, addressText: true, deliveryKm: true, deliveryFee: true, freeDeliveryFrom: true,
+        id: true, name: true, about: true, city: true, addressText: true, deliveryKm: true, deliveryFee: true, freeDeliveryFrom: true, ratingAvg: true, ratingCount: true,
         products: { where: { hidden: false }, orderBy: [{ category: 'asc' }, { name: 'asc' }] },
       },
     });
@@ -92,7 +92,8 @@ export class MaterialsController {
   @Get('shop')
   async mine(@CurrentUser() u: AuthUser) {
     const { products, ...s } = await this.prisma.shop.findUniqueOrThrow({ where: { userId: u.id }, include: { products: { orderBy: newest } } });
-    return { ...s, products: products.map((p) => ({ ...this.present(p), hidden: p.hidden })) };
+    const due = await this.prisma.materialOrder.aggregate({ where: { shopId: s.id, status: 'DELIVERED', commissionPaidAt: null }, _sum: { commissionAmount: true } });
+    return { ...s, commissionDue: due._sum.commissionAmount ?? 0, products: products.map((p) => ({ ...this.present(p), hidden: p.hidden })) };
   }
 
   /** Saving sends a new shop to staff. So does changing the name or PAN they checked. */

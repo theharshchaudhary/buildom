@@ -49,7 +49,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
               {[
                 ['Type', ROLE_LABEL[u.role]],
                 ['Mobile', phone(u.phone)],
-                ['Email', u.email ?? '—'],
+                ['Email', u.email ? `${u.email} (${u.emailVerifiedAt ? 'confirmed' : 'not confirmed'})` : '—'],
                 ['Language', u.locale === 'ne' ? 'Nepali' : 'English'],
                 ['Joined', date(u.createdAt)],
                 ['Bookings made', String(u._count.customerBookings)],

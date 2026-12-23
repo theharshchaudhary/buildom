@@ -21,7 +21,7 @@ export interface BooleanSetting {
   hint: string;
   default: boolean;
 }
-export type SettingGroup = 'Accounts' | 'Bookings' | 'Quotes' | 'Pricing' | 'Verification';
+export type SettingGroup = 'Accounts' | 'Bookings' | 'Quotes' | 'Pricing' | 'Verification' | 'Invitations';
 export type SettingDefinition = NumberSetting | BooleanSetting;
 
 export const SETTINGS = {
@@ -91,6 +91,26 @@ export const SETTINGS = {
     min: 0,
     max: 50,
     unit: 'percent',
+  },
+  materialCommissionPercent: {
+    type: 'number',
+    group: 'Pricing',
+    label: 'Buildom commission on materials',
+    hint: 'Share of the materials total a shop owes Buildom when an order is delivered. The delivery charge is left out. Applies to orders delivered from now on. 0 means no commission.',
+    default: 0,
+    min: 0,
+    max: 50,
+    unit: 'percent',
+  },
+  referralReward: {
+    type: 'number',
+    group: 'Invitations',
+    label: 'Reward for inviting a friend',
+    hint: 'Owed to the person who invited, once their friend finishes a first job or order. Staff pay it and mark it under Invitations. 0 means no reward.',
+    default: 0,
+    min: 0,
+    max: 100_000,
+    unit: 'rupees',
   },
   buildCostBasic: {
     type: 'number',

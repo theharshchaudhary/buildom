@@ -41,9 +41,14 @@ export const localeSchema = z.enum([Locale.EN, Locale.NE]);
 // ---------- auth ----------
 
 /** Step 1 of sign-up: send an OTP to the phone. */
-export const signupStartSchema = z.object({
-  phone: phoneSchema,
-});
+const referralCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .max(20)
+  .optional()
+  .transform((v) => v || undefined);
+export const signupStartSchema = z.object({ phone: phoneSchema, referralCode });
 
 /** Step 2 of sign-up: verify the OTP and create the account. */
 export const signupCompleteSchema = z.object({
@@ -53,6 +58,7 @@ export const signupCompleteSchema = z.object({
   password: passwordSchema,
   role: z.enum(['CUSTOMER', 'WORKER', 'SUPPLIER']),
   locale: localeSchema.default('en'),
+  referralCode,
 });
 
 export const loginSchema = z.object({
@@ -75,6 +81,15 @@ export const changePasswordSchema = z.object({
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(1) });
 
+const pushTokenField = z.string().trim().min(20).max(4096);
+/** Logging out also stops notifications on that phone. */
+export const logoutSchema = refreshSchema.extend({ pushToken: pushTokenField.optional() });
+export const pushTokenSchema = z.object({ token: pushTokenField });
+
+const email = z.string().trim().toLowerCase().max(200).email('errors.emailInvalid');
+export const emailStartSchema = z.object({ email });
+export const emailConfirmSchema = z.object({ email, code: otpCodeSchema });
+
 // ---------- profile / addresses ----------
 
 const latitude = z.number().min(-90).max(90);
@@ -82,7 +97,8 @@ const longitude = z.number().min(-180).max(180);
 
 export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(100).optional(),
-  email: z.string().trim().email('errors.emailInvalid').optional().nullable(),
+  email: email.optional().nullable(),
+  emailUpdates: z.boolean().optional(),
   locale: localeSchema.optional(),
 });
 
@@ -331,6 +347,11 @@ export const reviewSchema = z.object({
   comment: z.string().trim().max(1000).optional(),
 });
 
+export const shopReviewSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().max(1000).optional(),
+});
+
 export const complaintSchema = z.object({
   bookingId: z.string().optional(),
   type: z.nativeEnum(ComplaintType),
@@ -358,4 +379,5 @@ export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type PaymentInput = z.infer<typeof paymentSchema>;
 export type PriceChangeInput = z.infer<typeof priceChangeSchema>;
 export type ReviewInput = z.infer<typeof reviewSchema>;
+export type ShopReviewInput = z.infer<typeof shopReviewSchema>;
 export type ComplaintInput = z.infer<typeof complaintSchema>;
