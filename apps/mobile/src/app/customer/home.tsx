@@ -2,17 +2,18 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { useQueryClient } from '@tanstack/react-query';
 import { useBookings, useCategories, useProviders } from '../../lib/queries';
 import { useLocation } from '../../lib/useLocation';
 import { BookingCard } from '../../ui/BookingCard';
+import { ListEmpty } from '../../ui/ListEmpty';
+import { NotificationBell } from '../../ui/NotificationBell';
 import { ProviderCardView } from '../../ui/ProviderCardView';
-import { Badge, Card, EmptyState, Row, Text, colors, radius, shadows, spacing, type IconName } from '../../ui';
+import { Card, Row, Text, colors, radius, shadows, spacing, type IconName } from '../../ui';
 
 /** Customer home: Build / Fix / Manage, service categories, top-rated nearby, active bookings. */
 export default function Home() {
@@ -23,6 +24,13 @@ export default function Home() {
   const top = useProviders({ sort: 'best', pageSize: 6, ...(coords ?? {}) });
   const active = useBookings('active');
   const firstName = user?.fullName.split(' ')[0] ?? '';
+  const qc = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    await qc.invalidateQueries();
+    setRefreshing(false);
+  };
   const [focused, setFocused] = useState(false);
   useFocusEffect(
     useCallback(() => {
@@ -30,14 +38,15 @@ export default function Home() {
       return () => setFocused(false);
     }, []),
   );
-  const notes = useQuery({ queryKey: ['notifications-bell'], queryFn: () => api<{ readAt: string | null }[]>('GET', '/me/notifications') });
-  const unread = (notes.data ?? []).some((n) => !n.readAt);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* White status bar icons over the navy header, only while this tab is showing. */}
       {focused ? <StatusBar style="light" /> : null}
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxxl }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: spacing.xxxl }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
+      >
         {/* Header band */}
         <View style={styles.header}>
           <SafeAreaView edges={['top']}>
@@ -49,10 +58,7 @@ export default function Home() {
                   </Text>
                   <Text color={colors.primarySoft}>{t('home.whereTo')}</Text>
                 </View>
-                <Pressable onPress={() => router.push('/notifications')} accessibilityRole="button" accessibilityLabel={t('profile.notifications')} hitSlop={8} style={styles.bell}>
-                  <Ionicons name="notifications-outline" size={22} color={colors.textOnDark} />
-                  {unread ? <View style={styles.dot} /> : null}
-                </Pressable>
+                <NotificationBell onDark />
               </Row>
               <Pressable onPress={() => router.push('/search')} style={styles.search} accessibilityRole="search">
                 <Ionicons name="search" size={18} color={colors.textMuted} />
@@ -65,9 +71,9 @@ export default function Home() {
         <View style={{ paddingHorizontal: spacing.xl, gap: spacing.xxl, marginTop: -spacing.xxl }}>
           {/* Build / Fix / Manage */}
           <Row gap={spacing.md} style={{ alignItems: 'stretch' }}>
-            <EntryCard icon="business-outline" title={t('home.build')} hint={t('home.buildHint')} soon={t('home.comingSoon')} />
+            <EntryCard icon="business-outline" title={t('home.build')} hint={t('home.buildHint')} onPress={() => router.push({ pathname: '/post-job', params: { kind: 'build' } })} />
             <EntryCard icon="construct" title={t('home.fix')} hint={t('home.fixHint')} highlight onPress={() => router.push('/post-job')} />
-            <EntryCard icon="clipboard-outline" title={t('home.manage')} hint={t('home.manageHint')} soon={t('home.comingSoon')} />
+            <EntryCard icon="clipboard-outline" title={t('home.manage')} hint={t('home.manageHint')} onPress={() => router.push('/customer/jobs')} />
           </Row>
 
           {/* Post a job */}
@@ -133,7 +139,7 @@ export default function Home() {
                 <ProviderCardView key={p.id} p={p} compact />
               ))}
             </ScrollView>
-            {top.data && top.data.items.length === 0 ? <EmptyState icon="people-outline" message={t('provider.noResults')} /> : null}
+            {!top.data?.items.length ? <ListEmpty query={top} icon="people-outline" message={t('provider.noResults')} /> : null}
           </View>
 
           {/* Active bookings */}
@@ -159,14 +165,12 @@ function EntryCard({
   title,
   hint,
   highlight,
-  soon,
   onPress,
 }: {
   icon: IconName;
   title: string;
   hint: string;
   highlight?: boolean;
-  soon?: string;
   onPress?: () => void;
 }) {
   const fg = highlight ? colors.onAccent : colors.primary;
@@ -185,11 +189,6 @@ function EntryCard({
       <Text variant="caption" color={highlight ? colors.onAccent : colors.textMuted} numberOfLines={2}>
         {hint}
       </Text>
-      {soon ? (
-        <View style={{ marginTop: 'auto' }}>
-          <Badge label={soon} />
-        </View>
-      ) : null}
     </Pressable>
   );
 }
@@ -215,7 +214,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     padding: spacing.md,
     borderRadius: radius.lg,
-    minHeight: 130,
+    minHeight: 112,
     ...shadows.card,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg },
@@ -228,8 +227,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bell: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', top: 9, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.primary },
   postJob: {
     flexDirection: 'row',
     alignItems: 'center',

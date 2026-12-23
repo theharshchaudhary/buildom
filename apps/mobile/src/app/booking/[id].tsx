@@ -123,8 +123,8 @@ export default function BookingScreen() {
       </Card>
 
       <Button
-        title={t('booking.chat')}
-        kind="outline"
+        title={b.unreadMessages ? t('booking.newMessages', { count: b.unreadMessages }) : t('booking.chat')}
+        kind={b.unreadMessages ? 'primary' : 'outline'}
         icon="chatbubble-ellipses-outline"
         onPress={() => router.push({ pathname: '/chat/[bookingId]', params: { bookingId: b.id, name: other.name } })}
       />
@@ -174,6 +174,15 @@ export default function BookingScreen() {
         onPress={() => router.push({ pathname: '/support', params: { bookingId: b.id, title: b.job.title } })}
       />
 
+      {!iAmWorker && ['COMPLETED', 'REJECTED', 'EXPIRED', 'CANCELLED'].includes(b.status) ? (
+        <Button
+          title={t('booking.bookAgain')}
+          kind="outline"
+          icon="repeat"
+          onPress={() => router.push({ pathname: '/book/[workerId]', params: { workerId: b.worker.id, title: b.job.title, description: b.job.description } })}
+        />
+      ) : null}
+
       {/* History */}
       <View style={{ gap: spacing.sm }}>
         <Text variant="h2">{t('booking.history')}</Text>
@@ -187,7 +196,7 @@ export default function BookingScreen() {
               <Text variant="caption" color={colors.textMuted}>
                 {fmt(e.createdAt)}
               </Text>
-              {e.note ? <Text variant="caption">“{e.note}”</Text> : null}
+              {e.note && e.actorRole !== 'SYSTEM' ? <Text variant="caption">“{e.note}”</Text> : null}
             </View>
           </Row>
         ))}

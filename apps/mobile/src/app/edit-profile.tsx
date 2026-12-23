@@ -66,7 +66,7 @@ export default function EditProfile() {
       <ErrorBanner message={formError} />
       <TextField label={t('auth.fullName')} value={fullName} onChangeText={setFullName} error={fieldErrors.fullName} autoComplete="name" />
       <TextField label={t('profile.email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" error={fieldErrors.email} />
-      <TextField label={t('auth.phone')} value={user?.phone ?? ''} editable={false} />
+      <TextField label={t('auth.phone')} value={(user?.phone ?? '').replace('+977', '')} prefix="+977" editable={false} />
       <Button
         title={t('common.save')}
         kind="accent"

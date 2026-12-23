@@ -66,6 +66,8 @@ test('NPR formatting uses Nepali grouping and digits', () => {
   assert.equal(formatNpr(150000, 'en'), 'Rs. 1,50,000');
   assert.equal(formatNpr(1500, 'ne'), 'रु. १,५००');
   assert.equal(translate('ne', 'missing.key'), 'missing.key');
+  assert.equal(translate('en', 'job.quoteCount', { count: 1 }), '1 quote');
+  assert.equal(translate('en', 'job.quoteCount', { count: 2 }), '2 quotes');
 });
 
 test('booking prices by model, with emergency surcharge', () => {

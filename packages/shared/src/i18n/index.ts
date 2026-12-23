@@ -12,11 +12,13 @@ export function translate(
   key: string,
   params?: Record<string, string | number>,
 ): string {
-  const lookup = (m: unknown): string | undefined => {
-    const v = key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], m);
+  const lookup = (m: unknown, k = key): string | undefined => {
+    const v = k.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], m);
     return typeof v === 'string' ? v : undefined;
   };
-  const raw = lookup(messages[locale]) ?? lookup(messages.en) ?? key;
+  // "1 quote", not "1 quotes": a key may have a singular twin ending in One.
+  const one = params?.count === 1 ? lookup(messages[locale], `${key}One`) : undefined;
+  const raw = one ?? lookup(messages[locale]) ?? lookup(messages.en) ?? key;
   if (!params) return raw;
   return raw.replace(/\{\{(\w+)\}\}/g, (_, p: string) =>
     params[p] !== undefined ? String(params[p]) : `{{${p}}}`,

@@ -5,7 +5,8 @@ import { useEffect } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { EmptyState, Text, colors, radius, spacing, type IconName } from '../ui';
+import { ListEmpty } from '../ui/ListEmpty';
+import { Text, colors, radius, spacing, type IconName } from '../ui';
 
 interface Notification {
   id: string;
@@ -94,7 +95,7 @@ export default function Notifications() {
             </Pressable>
           );
         }}
-        ListEmptyComponent={q.isLoading ? undefined : <EmptyState icon="notifications-off-outline" message={t('profile.noNotifications')} />}
+        ListEmptyComponent={<ListEmpty query={q} icon="notifications-off-outline" message={t('profile.noNotifications')} />}
       />
     </View>
   );

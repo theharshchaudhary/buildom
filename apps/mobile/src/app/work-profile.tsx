@@ -146,8 +146,8 @@ export default function WorkProfile() {
 
       <View style={{ gap: spacing.sm }}>
         <Text variant="label">{t('worker.radius')}</Text>
-        <Row gap={spacing.sm}>
-          {RADII.map((r) => (
+        <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
+          {[...new Set([...RADII, radiusKm])].sort((a, b) => a - b).map((r) => (
             <Chip key={r} label={t('common.km', { value: r })} selected={radiusKm === r} onPress={() => setRadiusKm(r)} />
           ))}
         </Row>

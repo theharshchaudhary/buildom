@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, Tabs } from 'expo-router';
+import { Platform } from 'react-native';
 import type { Role } from '@buildom/shared';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
@@ -24,7 +25,7 @@ export function RoleTabs({ role, tabs }: { role: Role; tabs: TabDef[] }) {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSubtle,
         tabBarLabelStyle: { fontFamily: 'Poppins_500Medium', fontSize: 11, lineHeight: 16 },
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, ...(Platform.OS === 'web' ? { height: 62, paddingBottom: 6 } : {}) },
       }}
     >
       {tabs.map((tab) => (

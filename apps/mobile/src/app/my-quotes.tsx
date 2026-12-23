@@ -2,7 +2,8 @@ import { Stack, router } from 'expo-router';
 import { FlatList, View } from 'react-native';
 import { useI18n } from '../lib/i18n';
 import { useMyQuotes } from '../lib/queries';
-import { Badge, Card, EmptyState, Row, Text, colors, spacing } from '../ui';
+import { ListEmpty } from '../ui/ListEmpty';
+import { Badge, Card, Row, Text, colors, spacing } from '../ui';
 
 /** Worker's sent quotes and where each one stands. */
 export default function MyQuotes() {
@@ -38,7 +39,7 @@ export default function MyQuotes() {
             </View>
           </Card>
         )}
-        ListEmptyComponent={q.isLoading ? undefined : <EmptyState icon="pricetags-outline" message={t('worker.noQuotes')} />}
+        ListEmptyComponent={<ListEmpty query={q} icon="pricetags-outline" message={t('worker.noQuotes')} />}
       />
     </View>
   );

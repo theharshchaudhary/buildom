@@ -83,6 +83,7 @@ export interface Booking {
     ratingAvg: number;
     user: { fullName: string; phone: string | null; avatarKey: string | null };
   };
+  unreadMessages: number;
   availableActions: BookingAction[];
   canReview: boolean;
 }

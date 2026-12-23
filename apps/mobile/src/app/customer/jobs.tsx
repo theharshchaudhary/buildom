@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../lib/i18n';
 import { useMyJobs } from '../../lib/queries';
 import { JobCard } from '../../ui/JobCard';
-import { Button, EmptyState, Text, colors, spacing } from '../../ui';
+import { ListEmpty } from '../../ui/ListEmpty';
+import { Button, Text, colors, spacing } from '../../ui';
 
 /** Customer's posted jobs, with how many quotes each has. */
 export default function MyJobs() {
@@ -26,7 +27,7 @@ export default function MyJobs() {
             <Button title={t('home.postJob')} kind="accent" icon="add-circle-outline" onPress={() => router.push('/post-job')} />
           </View>
         }
-        ListEmptyComponent={q.isLoading ? undefined : <EmptyState icon="briefcase-outline" message={t('job.empty')} />}
+        ListEmptyComponent={<ListEmpty query={q} icon="briefcase-outline" message={t('job.empty')} />}
       />
     </SafeAreaView>
   );

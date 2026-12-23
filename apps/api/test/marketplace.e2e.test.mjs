@@ -312,7 +312,10 @@ test('Phase 1 marketplace flow', async (t) => {
     const notes = (await call('GET', '/me/notifications', { token: worker.token })).data.filter((n) => n.event === 'message.new' && n.entityId === b.data.id);
     assert.equal(notes.length, 1, 'a burst sends one notification');
 
+    const unread = async () => (await call('GET', '/bookings', { token: worker.token })).data.find((x) => x.id === b.data.id).unreadMessages;
+    assert.equal(await unread(), 2);
     const seen = await call('GET', path, { token: worker.token });
+    assert.equal(await unread(), 0, 'reading clears the count');
     assert.equal(seen.data.messages.length, 2);
     assert.equal(seen.data.messages[0].body, 'के तपाईं बिहान आउन सक्नुहुन्छ?');
     assert.ok((await call('GET', path, { token: customer.token })).data.messages.every((m) => m.readAt), 'read receipts');

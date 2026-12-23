@@ -6,7 +6,8 @@ import { useI18n } from '../lib/i18n';
 import { useCategories, useProviders, type ProviderQuery } from '../lib/queries';
 import { useLocation } from '../lib/useLocation';
 import { ProviderCardView } from '../ui/ProviderCardView';
-import { EmptyState, Text, TextField, colors, radius, spacing } from '../ui';
+import { ListEmpty } from '../ui/ListEmpty';
+import { Text, TextField, colors, radius, spacing } from '../ui';
 
 const SORTS: NonNullable<ProviderQuery['sort']>[] = ['best', 'rating', 'distance', 'price', 'experience'];
 const SORT_LABEL: Record<string, { en: string; ne: string }> = {
@@ -51,7 +52,7 @@ export default function Search() {
       <View style={{ paddingHorizontal: spacing.xl, gap: spacing.md, paddingBottom: spacing.md }}>
         <TextField value={text} onChangeText={setText} placeholder={t('home.searchPlaceholder')} autoFocus={!categoryId} returnKeyType="search" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-          <Chip label={t('common.clear')} active={!categoryId} onPress={() => setCategoryId(undefined)} />
+          <Chip label={t('common.all')} active={!categoryId} onPress={() => setCategoryId(undefined)} />
           {(categories.data ?? []).map((c) => (
             <Chip key={c.id} label={name(c)} active={categoryId === c.id} onPress={() => setCategoryId(c.id)} />
           ))}
@@ -69,7 +70,7 @@ export default function Search() {
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => <ProviderCardView p={item} />}
         contentContainerStyle={{ padding: spacing.xl, paddingTop: 0, gap: spacing.md }}
-        ListEmptyComponent={results.isLoading ? undefined : <EmptyState icon="search-outline" message={t('provider.noResults')} />}
+        ListEmptyComponent={<ListEmpty query={results} icon="search-outline" message={t('provider.noResults')} />}
       />
     </View>
   );

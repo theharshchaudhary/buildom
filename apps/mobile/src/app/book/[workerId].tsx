@@ -16,24 +16,24 @@ import { mediaUrl } from '../../lib/api';
 
 /** Start hours for each part of the day, in the phone's local time (Nepal time for real users). */
 const SLOTS = [
-  { key: 'MORNING', hour: 9, labelKey: 'job.morning', time: '9:00' },
-  { key: 'AFTERNOON', hour: 13, labelKey: 'job.afternoon', time: '1:00' },
-  { key: 'EVENING', hour: 17, labelKey: 'job.evening', time: '5:00' },
+  { key: 'MORNING', hour: 9, labelKey: 'job.morning', time: '09:00' },
+  { key: 'AFTERNOON', hour: 13, labelKey: 'job.afternoon', time: '13:00' },
+  { key: 'EVENING', hour: 17, labelKey: 'job.evening', time: '17:00' },
 ] as const;
 const DAYS_AHEAD = 7;
 const HOURS = [1, 2, 3, 4, 5, 6, 8];
 
 /** Customer books a specific worker. Creates a request the worker must accept (req. 3.6 / 3.8). */
 export default function RequestBooking() {
-  const { workerId } = useLocalSearchParams<{ workerId: string }>();
+  const { workerId, ...again } = useLocalSearchParams<{ workerId: string; title?: string; description?: string }>();
   const { t, name, npr, locale } = useI18n();
   const qc = useQueryClient();
   const provider = useProvider(workerId);
   const location = useLocation();
 
   const [categoryId, setCategoryId] = useState<string>();
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle] = useState(again.title ?? '');
+  const [description, setDescription] = useState(again.description ?? '');
   const [dayIndex, setDayIndex] = useState<number>();
   const [slot, setSlot] = useState<(typeof SLOTS)[number]['key']>();
   const [loc, setLoc] = useState<LocationValue>({ addressText: '' });

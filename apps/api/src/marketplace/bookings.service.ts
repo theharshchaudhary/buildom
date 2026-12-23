@@ -199,7 +199,13 @@ export class BookingsService {
       orderBy: { updatedAt: 'desc' },
       take: 100,
     });
-    return rows.map((b) => this.present(b, user));
+    const unread = await this.prisma.message.groupBy({
+      by: ['bookingId'],
+      where: { bookingId: { in: rows.map((b) => b.id) }, senderId: { not: user.id }, readAt: null },
+      _count: true,
+    });
+    const waiting = new Map(unread.map((m) => [m.bookingId, m._count]));
+    return rows.map((b) => ({ ...this.present(b, user), unreadMessages: waiting.get(b.id) ?? 0 }));
   }
 
   async get(id: string, user: AuthUser) {
@@ -209,7 +215,8 @@ export class BookingsService {
     });
     if (!b) throw notFound('Booking');
     this.actorFor(b, user); // throws if not a participant
-    return { ...this.present(b, user), events: b.events };
+    const unreadMessages = await this.prisma.message.count({ where: { bookingId: id, senderId: { not: user.id }, readAt: null } });
+    return { ...this.present(b, user), events: b.events, unreadMessages };
   }
 
   private present(b: Prisma.BookingGetPayload<{ include: typeof bookingInclude }>, user: AuthUser) {

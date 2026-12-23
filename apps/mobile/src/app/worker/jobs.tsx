@@ -4,10 +4,13 @@ import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { useWorkerFeed, useWorkerSelf, type WorkerSelf } from '../../lib/queries';
+import { useBookings, useWorkerFeed, useWorkerSelf, type WorkerSelf } from '../../lib/queries';
+import { BookingCard } from '../../ui/BookingCard';
+import { ListEmpty } from '../../ui/ListEmpty';
+import { NotificationBell } from '../../ui/NotificationBell';
 import { JobCard } from '../../ui/JobCard';
 import { VerificationStatusCard } from '../../ui/VerificationStatusCard';
-import { Card, EmptyState, Text, colors, radius, spacing } from '../../ui';
+import { Card, Text, colors, radius, spacing } from '../../ui';
 
 const ID_TYPES = ['CITIZENSHIP', 'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENSE'];
 
@@ -17,6 +20,7 @@ export default function WorkerJobs() {
   const { user } = useAuth();
   const self = useWorkerSelf();
   const feed = useWorkerFeed();
+  const requests = (useBookings('active').data ?? []).filter((b) => b.status === 'REQUESTED');
   const verified = feed.data?.verified ?? false;
 
   return (
@@ -37,17 +41,29 @@ export default function WorkerJobs() {
         }
         ListHeaderComponent={
           <View style={{ gap: spacing.md }}>
-            <View>
-              <Text variant="h1" color={colors.primary}>
-                {t('home.greeting', { name: user?.fullName.split(' ')[0] ?? '' })}
-              </Text>
-              <Text color={colors.textMuted}>{verified ? t('job.nearYou') : t('worker.getStarted')}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md }}>
+              <View style={{ flex: 1 }}>
+                <Text variant="h1" color={colors.primary}>
+                  {t('home.greeting', { name: user?.fullName.split(' ')[0] ?? '' })}
+                </Text>
+                {!verified && !feed.isError ? <Text color={colors.textMuted}>{t('worker.getStarted')}</Text> : null}
+              </View>
+              <NotificationBell />
             </View>
+            {requests.length ? (
+              <>
+                <Text variant="h2">{t('booking.needsAnswer')}</Text>
+                {requests.map((b) => (
+                  <BookingCard key={b.id} booking={b} viewer="WORKER" />
+                ))}
+              </>
+            ) : null}
+            {verified ? <Text variant="h2">{t('job.nearYou')}</Text> : null}
             {self.data && !verified ? <Setup profile={self.data} /> : null}
           </View>
         }
         renderItem={({ item }) => <JobCard job={item} showDescription />}
-        ListEmptyComponent={verified && !feed.isLoading ? <EmptyState icon="briefcase-outline" message={t('job.noOpenJobs')} /> : undefined}
+        ListEmptyComponent={verified || feed.isError ? <ListEmpty query={feed} icon="briefcase-outline" message={t('job.noOpenJobs')} /> : undefined}
       />
     </SafeAreaView>
   );

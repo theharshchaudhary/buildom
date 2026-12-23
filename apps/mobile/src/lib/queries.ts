@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import type { Address, Booking, BookingDetail, Category, Job, JobQuote, MyQuote, Paged, ProviderCard, WorkerFeedJob } from './types';
 
+/** How often open screens check for changes made by the other person. */
+export const LIVE_MS = 10_000;
+
 export interface PublicConfig {
   emergencyFeePercent: number;
   emergencyResponseMinutes: number;
@@ -45,12 +48,13 @@ export const useProvider = (id: string) =>
   useQuery({ queryKey: ['provider', id], queryFn: () => api<ProviderProfile>('GET', `/providers/${id}`, { auth: false }) });
 
 export const useBookings = (scope: 'active' | 'past' | 'all') =>
-  useQuery({ queryKey: ['bookings', scope], queryFn: () => api<Booking[]>('GET', '/bookings', { query: { scope } }) });
+  useQuery({ queryKey: ['bookings', scope], queryFn: () => api<Booking[]>('GET', '/bookings', { query: { scope } }), refetchInterval: LIVE_MS });
 
 export const useWorkerFeed = () =>
   useQuery({
     queryKey: ['worker-feed'],
     queryFn: () => api<{ verified: boolean; items: WorkerFeedJob[] }>('GET', '/worker/jobs/feed'),
+    refetchInterval: LIVE_MS,
   });
 
 export interface WorkerSelf {
@@ -84,7 +88,7 @@ export const useWorkerSelf = () =>
   useQuery({ queryKey: ['worker-self'], queryFn: () => api<WorkerSelf>('GET', '/worker/profile') });
 
 export const useBooking = (id: string) =>
-  useQuery({ queryKey: ['booking', id], queryFn: () => api<BookingDetail>('GET', `/bookings/${id}`) });
+  useQuery({ queryKey: ['booking', id], queryFn: () => api<BookingDetail>('GET', `/bookings/${id}`), refetchInterval: LIVE_MS });
 
 export const useAddresses = () =>
   useQuery({ queryKey: ['addresses'], queryFn: () => api<Address[]>('GET', '/me/addresses') });
@@ -92,6 +96,6 @@ export const useAddresses = () =>
 export const useMyJobs = () => useQuery({ queryKey: ['my-jobs'], queryFn: () => api<Job[]>('GET', '/jobs/mine') });
 export const useJob = (id: string) => useQuery({ queryKey: ['job', id], queryFn: () => api<Job>('GET', `/jobs/${id}`) });
 export const useJobQuotes = (id: string, enabled: boolean) =>
-  useQuery({ queryKey: ['job-quotes', id], queryFn: () => api<JobQuote[]>('GET', `/jobs/${id}/quotes`), enabled });
+  useQuery({ queryKey: ['job-quotes', id], queryFn: () => api<JobQuote[]>('GET', `/jobs/${id}/quotes`), enabled, refetchInterval: LIVE_MS });
 export const useMyQuotes = (enabled = true) =>
   useQuery({ queryKey: ['my-quotes'], queryFn: () => api<MyQuote[]>('GET', '/worker/quotes'), enabled });

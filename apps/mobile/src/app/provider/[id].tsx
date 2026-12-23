@@ -27,6 +27,7 @@ export default function ProviderProfile() {
             <Row gap={spacing.sm} style={{ flexWrap: 'wrap' }}>
               <VerificationBadge level={p.verificationLevel} />
               <Badge label={t(p.isAvailable ? 'provider.available' : 'provider.unavailable')} tone={p.isAvailable ? 'success' : 'neutral'} />
+              {p.acceptsEmergency ? <Badge label={t('provider.takesEmergency')} tone="danger" icon="flash" /> : null}
             </Row>
           </View>
         </Row>
@@ -47,6 +48,27 @@ export default function ProviderProfile() {
             </Text>
           </Row>
         ) : null}
+        {(['halfDay', 'fullDay'] as const).map((k) =>
+          p[`${k}Rate`] ? (
+            <Row key={k} style={{ justifyContent: 'space-between' }}>
+              <Text color={colors.textMuted}>{t(`worker.${k}Rate`)}</Text>
+              <Text variant="bodyStrong" color={colors.primary}>
+                {npr(p[`${k}Rate`]!)}
+              </Text>
+            </Row>
+          ) : null,
+        )}
+        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Text color={colors.textMuted}>{t('provider.hours')}</Text>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text variant="bodyStrong">{t('provider.hoursValue', { from: p.workStartHour, to: p.workEndHour })}</Text>
+            {p.workDays.length < 7 ? (
+              <Text variant="caption" color={colors.textMuted}>
+                {p.workDays.map((d) => t(`worker.days.d${d}`)).join(', ')}
+              </Text>
+            ) : null}
+          </View>
+        </Row>
         <Row style={{ justifyContent: 'space-between' }}>
           <Text color={colors.textMuted}>{t('provider.serviceArea')}</Text>
           <Text variant="bodyStrong">
@@ -83,7 +105,12 @@ export default function ProviderProfile() {
 
       {p.recentReviews.length ? (
         <View style={{ gap: spacing.md }}>
-          <Text variant="h2">{t('provider.reviews', { count: p.ratingCount })}</Text>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text variant="h2">{t('provider.reviews', { count: p.ratingCount })}</Text>
+            {p.ratingCount > p.recentReviews.length ? (
+              <Button title={t('common.seeAll')} kind="ghost" onPress={() => router.push({ pathname: '/reviews/[workerId]', params: { workerId: p.id } })} />
+            ) : null}
+          </Row>
           {p.recentReviews.map((r) => (
             <Card key={r.id} style={{ gap: spacing.xs }}>
               <Row style={{ justifyContent: 'space-between' }}>

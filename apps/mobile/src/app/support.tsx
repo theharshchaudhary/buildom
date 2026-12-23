@@ -7,7 +7,7 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useApiForm } from '../lib/useApiForm';
 import { Chip } from '../ui/Chip';
-import { Badge, Button, Card, EmptyState, ErrorBanner, Row, Screen, Text, TextField, colors, spacing } from '../ui';
+import { Badge, Button, Card, ErrorBanner, Row, Screen, Text, TextField, colors, spacing } from '../ui';
 
 interface Complaint {
   id: string;
@@ -82,8 +82,7 @@ export default function Support() {
         <Button title={t('support.newComplaint')} kind="accent" icon="chatbox-ellipses-outline" onPress={() => { setSent(false); setWriting(true); }} />
       )}
 
-      <Text variant="h2">{t('support.myComplaints')}</Text>
-      {mine.data?.length === 0 ? <EmptyState icon="happy-outline" message={t('support.empty')} /> : null}
+      {mine.data?.length ? <Text variant="h2">{t('support.myComplaints')}</Text> : null}
       {(mine.data ?? []).map((c) => (
         <Card key={c.id} style={{ gap: spacing.sm }}>
           <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -103,6 +102,13 @@ export default function Support() {
               <Text>{c.resolution}</Text>
             </View>
           ) : null}
+        </Card>
+      ))}
+      <Text variant="h2">{t('support.faqTitle')}</Text>
+      {[1, 2, 3, 4].map((n) => (
+        <Card key={n} style={{ gap: spacing.xs }}>
+          <Text variant="bodyStrong">{t(`support.faq.q${n}`)}</Text>
+          <Text color={colors.textMuted}>{t(`support.faq.a${n}`)}</Text>
         </Card>
       ))}
     </Screen>

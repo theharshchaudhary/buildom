@@ -23,12 +23,16 @@ const SLOTS = [
   { key: 'ANY', labelKey: 'job.anyTime' },
 ] as const;
 
+/** Trades offered under "Build" on the home screen. */
+const BUILD = ['masonry', 'tile-work', 'painting', 'carpentry', 'welding', 'roofing', 'flooring', 'glass-aluminium'];
+
 /** Customer posts a job to matching verified workers, who reply with quotes (req. 3.6). */
 export default function PostJob() {
-  const params = useLocalSearchParams<{ categoryId?: string }>();
+  const params = useLocalSearchParams<{ categoryId?: string; kind?: string }>();
   const { t, name, locale } = useI18n();
   const qc = useQueryClient();
   const categories = useCategories();
+  const building = params.kind === 'build';
   const location = useLocation();
 
   const [categoryId, setCategoryId] = useState(params.categoryId);
@@ -81,14 +85,14 @@ export default function PostJob() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: t('job.postTitle') }} />
+      <Stack.Screen options={{ title: t(building ? 'job.buildTitle' : 'job.postTitle') }} />
       <Text color={colors.textMuted}>{t('home.postJobHint')}</Text>
       <ErrorBanner message={formError} />
 
       <View style={{ gap: spacing.sm }}>
         <Text variant="label">{t('job.category')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          {(categories.data ?? []).map((c) => {
+          {(categories.data ?? []).filter((c) => !building || BUILD.includes(c.slug)).map((c) => {
             const on = categoryId === c.id;
             return (
               <Pressable

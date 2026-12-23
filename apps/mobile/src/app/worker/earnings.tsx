@@ -5,7 +5,8 @@ import { FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
-import { Card, EmptyState, Row, Text, colors, radius, spacing } from '../../ui';
+import { ListEmpty } from '../../ui/ListEmpty';
+import { Card, Row, Text, colors, radius, spacing } from '../../ui';
 
 interface Earnings {
   totalEarnings: number;
@@ -66,7 +67,7 @@ export default function EarningsTab() {
             </Row>
           </Card>
         )}
-        ListEmptyComponent={q.isLoading ? undefined : <EmptyState icon="wallet-outline" message={t('worker.earningsEmpty')} />}
+        ListEmptyComponent={<ListEmpty query={q} icon="wallet-outline" message={t('worker.earningsEmpty')} />}
       />
     </SafeAreaView>
   );

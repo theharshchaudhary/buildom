@@ -38,7 +38,11 @@ export function BookingCard({ booking: b, viewer }: { booking: Booking; viewer: 
             {when ? ` · ${when}` : ''}
           </Text>
           <Row style={{ justifyContent: 'space-between', marginTop: spacing.xs }}>
-            <Badge label={t(`booking.status.${b.status}`)} tone={statusTone[b.status]} />
+            <Row gap={spacing.xs} style={{ flexShrink: 1, flexWrap: 'wrap' }}>
+              <Badge label={t(`booking.status.${b.status}`)} tone={statusTone[b.status]} />
+              {b.isEmergency ? <Badge label={t('pay.emergencyBadge')} tone="danger" icon="flash" /> : null}
+              {b.unreadMessages ? <Badge label={t('booking.newMessages', { count: b.unreadMessages })} tone="accent" icon="chatbubble-ellipses" /> : null}
+            </Row>
             {b.agreedAmount ? (
               <Text variant="label" color={colors.primary}>
                 {npr(b.agreedAmount)}
