@@ -81,7 +81,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
                   {npr(b.agreedAmount)}
                   {b.emergencyFee ? ` (includes ${npr(b.emergencyFee)} emergency charge)` : ''}
                 </dd>
-                <dt className="text-ink-muted">Paid</dt>
+                <dt className="text-ink-muted">Charged</dt>
                 <dd>{b.pricingModel === 'HOURLY' ? `By the hour, ${b.hours} hours` : PAY_LABEL[b.pricingModel]}</dd>
                 <dt className="text-ink-muted">Review</dt>
                 <dd>{b.review ? `${b.review.overall.toFixed(1)} out of 5` : 'None'}</dd>
