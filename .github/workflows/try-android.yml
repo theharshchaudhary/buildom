@@ -5,6 +5,7 @@ name: Try the APK on Android
 # push notification shows and opens the right screen. Screenshots are attached.
 # It runs after every APK build, or on an earlier build with:
 #   gh workflow run try-android.yml -f run_id=<id of the APK run>
+# Add -f tour=true to photograph every screen instead (see .maestro/tour.py).
 
 on:
   workflow_call:
@@ -17,6 +18,10 @@ on:
       run_id:
         description: The Android APK run to take the APK from
         required: true
+      tour:
+        description: Photograph every screen instead of the usual walks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        role: [customer, worker, push]
+        role: ${{ fromJSON(inputs.tour && '["tour-customer", "tour-worker", "tour-supplier"]' || '["customer", "worker", "push"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -67,7 +72,7 @@ jobs:
           script: |
             adb shell settings put global hide_error_dialogs 1
             adb install buildom.apk
-            ${{ matrix.role == 'push' && 'bash .maestro/push.sh' || format('maestro test --test-output-dir shots .maestro/{0}.yaml', matrix.role) }} || (adb logcat -d -t 3000 > logcat.txt; adb exec-out screencap -p > failed.png; exit 1)
+            ${{ startsWith(matrix.role, 'tour') && format('python3 .maestro/tour.py {0}', matrix.role) || matrix.role == 'push' && 'bash .maestro/push.sh' || format('maestro test --test-output-dir shots .maestro/{0}.yaml', matrix.role) }} || (adb logcat -d -t 3000 > logcat.txt; adb exec-out screencap -p > failed.png; exit 1)
 
       - uses: actions/upload-artifact@v4
         if: always()

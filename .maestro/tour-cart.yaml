@@ -1,0 +1,8 @@
+# Puts one thing in the cart, which lives only on the phone, and opens the order screen. Places no order.
+appId: com.buildom.app
+---
+- tapOn: { text: 'Add', index: 0 }
+- extendedWaitUntil: { visible: 'Review order.*', timeout: 15000 }
+- takeScreenshot: cart
+- tapOn: 'Review order.*'
+- extendedWaitUntil: { visible: 'Deliver to', timeout: 30000 }
