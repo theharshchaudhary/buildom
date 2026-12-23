@@ -356,6 +356,12 @@ test('Phase 1 marketplace flow', async (t) => {
       'only booking participants can complain about it',
     );
     const admin = await call('POST', '/auth/login', { body: { phone: ADMIN_PHONE, password: ADMIN_PASSWORD } });
+    assert.equal((await call('GET', '/admin/trends', { token: customer.token })).status, 403);
+    const trends = (await call('GET', '/admin/trends', { token: admin.data.accessToken })).data;
+    assert.equal(trends.days.length, 14);
+    const inDays = trends.days.reduce((s, d) => s + d.bookings, 0);
+    assert.equal(inDays, trends.week.bookings.now + trends.week.bookings.before, 'every booking lands on one day and in one week');
+    assert.ok(trends.days[13].bookings > 0 && trends.week.customers.now > 0 && trends.week.completedValue.now >= 1500);
     const updated = await call('PATCH', `/admin/complaints/${c.data.id}`, {
       token: admin.data.accessToken,
       body: { status: 'INVESTIGATING' },

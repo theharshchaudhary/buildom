@@ -109,6 +109,41 @@ export class AdminController {
     };
   }
 
+  /** Bookings per day for two weeks, and this week's growth against the week before. Days are Nepal time. */
+  @Get('trends')
+  async trends() {
+    const DAY = 86_400_000;
+    const NEPAL_OFFSET = (5 * 60 + 45) * 60_000;
+    const dayOf = (d: Date) => new Date(d.getTime() + NEPAL_OFFSET).toISOString().slice(0, 10);
+    const now = Date.now();
+    // Midnight in Nepal, 13 days ago: 14 calendar days including today.
+    const start = new Date(Math.floor((now + NEPAL_OFFSET) / DAY) * DAY - 13 * DAY - NEPAL_OFFSET);
+    const weekAgo = new Date(start.getTime() + 7 * DAY);
+
+    const [bookings, customers, completed] = await Promise.all([
+      this.prisma.booking.findMany({ where: { createdAt: { gte: start } }, select: { createdAt: true } }),
+      this.prisma.user.findMany({ where: { role: 'CUSTOMER', createdAt: { gte: start } }, select: { createdAt: true } }),
+      this.prisma.booking.findMany({ where: { status: 'COMPLETED', completedAt: { gte: start } }, select: { completedAt: true, agreedAmount: true } }),
+    ]);
+    const perDay = new Map<string, number>();
+    for (const b of bookings) perDay.set(dayOf(b.createdAt), (perDay.get(dayOf(b.createdAt)) ?? 0) + 1);
+    const split = <T>(rows: T[], at: (r: T) => Date, amount: (r: T) => number = () => 1) => ({
+      now: rows.filter((r) => at(r) >= weekAgo).reduce((s, r) => s + amount(r), 0),
+      before: rows.filter((r) => at(r) < weekAgo).reduce((s, r) => s + amount(r), 0),
+    });
+    return {
+      days: Array.from({ length: 14 }, (_, i) => {
+        const date = dayOf(new Date(start.getTime() + i * DAY));
+        return { date, bookings: perDay.get(date) ?? 0 };
+      }),
+      week: {
+        bookings: split(bookings, (b) => b.createdAt),
+        customers: split(customers, (u) => u.createdAt),
+        completedValue: split(completed, (b) => b.completedAt!, (b) => b.agreedAmount ?? 0),
+      },
+    };
+  }
+
   // ---------- users (req. 8.2) ----------
 
   @Get('users')

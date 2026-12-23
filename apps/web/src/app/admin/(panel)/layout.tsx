@@ -14,7 +14,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   if (me.role !== 'ADMIN' && me.role !== 'OPS') redirect('/admin/login');
 
   const groups: NavGroup[] = [
-    { items: [{ href: '/admin', label: 'Today', icon: 'today' }] },
+    { items: [{ href: '/admin', label: 'Dashboard', icon: 'today' }] },
     {
       title: 'Needs staff',
       items: [

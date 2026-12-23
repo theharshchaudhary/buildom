@@ -37,7 +37,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 /** White sheet for content. Headings inside are optional; not every block needs one. */
 export function Sheet({ children, className = '', title, aside }: { children: ReactNode; className?: string; title?: string; aside?: ReactNode }) {
   return (
-    <section className={`rounded-md border border-rule bg-white ${className}`}>
+    <section className={`rounded-xl border border-rule bg-white shadow-sm ${className}`}>
       {title ? (
         <div className="flex items-center justify-between border-b border-rule px-5 py-3">
           <h2 className="text-[16px] font-semibold">{title}</h2>

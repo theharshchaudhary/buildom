@@ -15,6 +15,12 @@ export interface Stats {
   activeCategories: number;
 }
 
+/** Nepal-time days, oldest first, and this week against the one before. */
+export interface Trends {
+  days: { date: string; bookings: number }[];
+  week: Record<'bookings' | 'customers' | 'completedValue', { now: number; before: number }>;
+}
+
 export interface Paged<T> {
   total: number;
   items: T[];

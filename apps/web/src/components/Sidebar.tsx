@@ -4,23 +4,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-
-/** 24px stroke icons, drawn to one weight. */
-const ICONS = {
-  today: 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6',
-  verify: 'M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.500 7-10V6zM9 12l2 2 4-4',
-  complaint: 'M4 5h16v11H10l-5 4v-4H4zM12 8v3M12 13.500v.01',
-  booking: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
-  people: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M2.500 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.200 2.700 3.500 5.500',
-  service: 'M14 6a4.500 4.500 0 0 1 6-1l-3 3 .5 2.500L20 11l2-2a4.500 4.500 0 0 1-6 5l-7 7-3-3 7-7a4.500 4.500 0 0 1 1-5M6 4 3 7l4 4',
-  rules: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
-  log: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4',
-} as const;
+import { Icon, type IconName } from './Icon';
 
 export interface NavItem {
   href: string;
   label: string;
-  icon: keyof typeof ICONS;
+  icon: IconName;
   /** Items waiting on staff. Shown on hi-vis when above zero. */
   waiting?: number;
 }
@@ -80,9 +69,7 @@ export function Sidebar({ groups, user, logout }: { groups: NavGroup[]; user: { 
                           active ? 'bg-navy-700 text-white' : 'text-ink hover:bg-navy-50 hover:text-navy-700'
                         }`}
                       >
-                        <svg aria-hidden viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                          <path d={ICONS[item.icon]} />
-                        </svg>
+                        <Icon name={item.icon} />
                         <span className="flex-1">{item.label}</span>
                         {waiting > 0 ? (
                           <span className="min-w-6 rounded-full bg-hivis px-1.5 text-center text-[13px] font-semibold text-navy-900">

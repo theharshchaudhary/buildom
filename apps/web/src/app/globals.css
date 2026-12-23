@@ -2,8 +2,8 @@
 
 /*
  * Buildom operations console.
- * Concrete grey is the ground and navy is ink and action. The booking tower is
- * the one dark block. Orange appears only where staff attention is needed.
+ * White cards on concrete grey; navy is ink and action. Orange appears only
+ * where staff attention is needed.
  */
 @theme {
   --color-navy-50: #eef3fb;
@@ -18,9 +18,6 @@
   --color-hivis: #fe7000;
   --color-hivis-soft: #fff4eb;
   --color-hivis-ink: #b84f00;
-
-  /* Lamplight in the booking tower's windows */
-  --color-lamp: #ffdf9e;
 
   --color-concrete: #eef0f2;
   --color-concrete-deep: #e1e4e9;
@@ -76,16 +73,4 @@
     var(--color-hivis) 0 7px,
     var(--color-navy-800) 7px 14px
   );
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* The tower's lights come on once, from the ground floor up. */
-  .window-lit {
-    animation: light-up 260ms ease-out both;
-  }
-  @keyframes light-up {
-    from {
-      background-color: var(--color-navy-800);
-    }
-  }
 }
