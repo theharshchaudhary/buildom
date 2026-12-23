@@ -20,7 +20,7 @@ const TYPE_LABEL: Record<string, string> = {
   OTHER: 'Other',
 };
 
-export default async function ComplaintsPage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
+export default async function ComplaintsPage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string; open?: string }> }) {
   const sp = await searchParams;
   // Default view: everything still needing staff (open, investigating, escalated), matching the sidebar count.
   const status: ComplaintStatus | 'ACTIVE' | undefined = STATUSES.includes(sp.status as ComplaintStatus)
@@ -29,7 +29,8 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
       ? undefined
       : 'ACTIVE';
   const page = Math.max(1, Number(sp.page) || 1);
-  const pageSize = 20;
+  // Linked straight to one complaint: load enough of the list for it to be there.
+  const pageSize = sp.open ? 100 : 20;
   const data = await api<Paged<ComplaintRow>>('GET', '/admin/complaints', { query: { status, page, pageSize } });
 
   return (
@@ -51,10 +52,10 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
       ) : (
         <ul className="space-y-3">
           {data.items.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} id={c.id} className="scroll-mt-6">
               <Sheet className="relative overflow-hidden">
                 {c.status === 'OPEN' || c.status === 'ESCALATED' ? <span className="hazard absolute inset-y-0 left-0 w-1.5" aria-hidden /> : null}
-                <details className="group">
+                <details className="group" open={c.id === sp.open}>
                   <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 py-4 pr-5 pl-7 hover:bg-concrete/40 [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold text-ink">{c.subject}</span>

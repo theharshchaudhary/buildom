@@ -2,8 +2,8 @@
 
 /*
  * Buildom operations console.
- * Navy is structure. Concrete grey is the ground. Orange appears only where
- * staff attention is needed (the hazard stripe and pending counts).
+ * Concrete grey is the ground and navy is ink and action. The booking tower is
+ * the one dark block. Orange appears only where staff attention is needed.
  */
 @theme {
   --color-navy-50: #eef3fb;
@@ -18,6 +18,9 @@
   --color-hivis: #fe7000;
   --color-hivis-soft: #fff4eb;
   --color-hivis-ink: #b84f00;
+
+  /* Lamplight in the booking tower's windows */
+  --color-lamp: #ffdf9e;
 
   --color-concrete: #eef0f2;
   --color-concrete-deep: #e1e4e9;
@@ -76,13 +79,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .reveal {
-    animation: reveal 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  /* The tower's lights come on once, from the ground floor up. */
+  .window-lit {
+    animation: light-up 260ms ease-out both;
   }
-  @keyframes reveal {
+  @keyframes light-up {
     from {
-      opacity: 0;
-      transform: translateY(4px);
+      background-color: var(--color-navy-800);
     }
   }
 }

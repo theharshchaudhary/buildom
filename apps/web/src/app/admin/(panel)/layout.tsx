@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { Sidebar } from '@/components/Sidebar';
+import { Sidebar, type NavGroup } from '@/components/Sidebar';
 import { api } from '@/lib/api';
 import type { Stats } from '@/lib/types';
 import { logout } from '../login/actions';
@@ -13,21 +13,30 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const [me, stats] = await Promise.all([api<Me>('GET', '/me'), api<Stats>('GET', '/admin/stats')]);
   if (me.role !== 'ADMIN' && me.role !== 'OPS') redirect('/admin/login');
 
-  const items = [
-    { href: '/admin', label: 'Today' },
-    { href: '/admin/verifications', label: 'Verifications', waiting: stats.pendingVerification },
-    { href: '/admin/complaints', label: 'Complaints', waiting: stats.openComplaints },
-    { href: '/admin/bookings', label: 'Bookings', waiting: stats.bookings.DISPUTED ?? 0 },
-    { href: '/admin/users', label: 'People' },
-    { href: '/admin/categories', label: 'Services' },
-    { href: '/admin/settings', label: 'Rules' },
-    { href: '/admin/activity', label: 'Audit log' },
-    { href: '/admin/password', label: 'My password' },
+  const groups: NavGroup[] = [
+    { items: [{ href: '/admin', label: 'Today', icon: 'today' }] },
+    {
+      title: 'Needs staff',
+      items: [
+        { href: '/admin/verifications', label: 'Verifications', icon: 'verify', waiting: stats.pendingVerification },
+        { href: '/admin/bookings', label: 'Bookings', icon: 'booking', waiting: stats.bookings.DISPUTED ?? 0 },
+        { href: '/admin/complaints', label: 'Complaints', icon: 'complaint', waiting: stats.openComplaints },
+      ],
+    },
+    {
+      title: 'Marketplace',
+      items: [
+        { href: '/admin/users', label: 'People', icon: 'people' },
+        { href: '/admin/categories', label: 'Services', icon: 'service' },
+        { href: '/admin/settings', label: 'Rules', icon: 'rules' },
+        { href: '/admin/activity', label: 'Audit log', icon: 'log' },
+      ],
+    },
   ];
 
   return (
     <div className="lg:flex">
-      <Sidebar items={items} user={me} logout={logout} />
+      <Sidebar groups={groups} user={me} logout={logout} />
       <main className="min-w-0 flex-1 px-5 py-8 lg:px-10">
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>

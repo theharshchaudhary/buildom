@@ -1,162 +1,179 @@
-import type { BookingStatus } from '@buildom/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { PageHeader, Sheet, bookingStatusLabel } from '@/components/ui';
-import { api } from '@/lib/api';
+import { BookingTower } from '@/components/BookingTower';
 import { describeAction } from '@/lib/activity';
+import { api } from '@/lib/api';
 import { ago, npr } from '@/lib/format';
-import type { ActivityEntry, Stats } from '@/lib/types';
+import type { ActivityEntry, BookingRow, ComplaintRow, Paged, QueueItem, Stats } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Today' };
 
-const STATUS_ORDER: BookingStatus[] = ['REQUESTED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'DISPUTED', 'REJECTED', 'EXPIRED', 'CANCELLED'];
+const SHOWN = 6;
+
+interface Task {
+  key: string;
+  href: string;
+  title: string;
+  detail: string;
+  since: string;
+  action: string;
+}
+
+const nepal = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'Asia/Kathmandu' }).format(new Date());
 
 export default async function TodayPage() {
-  const [stats, activity] = await Promise.all([
+  const [stats, activity, verifications, disputes, complaints] = await Promise.all([
     api<Stats>('GET', '/admin/stats'),
-    api<ActivityEntry[]>('GET', '/admin/activity', { query: { pageSize: 8 } }),
+    api<ActivityEntry[]>('GET', '/admin/activity', { query: { pageSize: 20 } }),
+    api<Paged<QueueItem>>('GET', '/admin/verifications', { query: { status: 'PENDING', pageSize: SHOWN } }),
+    api<Paged<BookingRow>>('GET', '/admin/bookings', { query: { status: 'DISPUTED', pageSize: 100 } }),
+    api<Paged<ComplaintRow>>('GET', '/admin/complaints', { query: { status: 'ACTIVE', pageSize: 100 } }),
   ]);
-  const b = stats.bookings;
+
+  const tasks: Task[] = [
+    ...verifications.items.map((w) => ({
+      key: `v-${w.id}`,
+      href: `/admin/verifications/${w.user.id}`,
+      title: w.user.fullName,
+      detail: `Worker to verify: ${w.skills.map((s) => s.category.nameEn).join(', ') || 'no skills listed'}`,
+      since: w.updatedAt,
+      action: 'Review',
+    })),
+    ...disputes.items.map((b) => ({
+      key: `d-${b.id}`,
+      href: `/admin/bookings/${b.id}`,
+      title: b.job.title,
+      detail: `Dispute between ${b.customer.fullName} and ${b.worker.user.fullName}`,
+      since: b.updatedAt,
+      action: 'Settle',
+    })),
+    ...complaints.items.map((c) => ({
+      key: `c-${c.id}`,
+      href: `/admin/complaints?status=${c.status}&open=${c.id}#${c.id}`,
+      title: c.subject,
+      detail: `Complaint from ${c.author.fullName}${c.status === 'OPEN' ? '' : `, ${c.status.toLowerCase()}`}`,
+      since: c.createdAt,
+      action: 'Open',
+    })),
+  ].sort((a, b) => a.since.localeCompare(b.since));
+  const total = verifications.total + disputes.total + complaints.total;
+
+  const hour = Number(nepal({ hour: 'numeric', hourCycle: 'h23' }));
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   const queues = [
-    {
-      href: '/admin/verifications',
-      count: stats.pendingVerification,
-      what: 'workers waiting for verification',
-      none: 'No workers waiting for verification',
-      why: 'They cannot appear in search or quote on jobs until approved.',
-    },
-    {
-      href: '/admin/bookings?status=DISPUTED',
-      count: b.DISPUTED ?? 0,
-      what: 'disputed bookings',
-      none: 'No disputed bookings',
-      why: 'A customer or worker has reported a problem with the work.',
-    },
-    {
-      href: '/admin/complaints',
-      count: stats.openComplaints,
-      what: 'open complaints',
-      none: 'No open complaints',
-      why: 'Open, under investigation or escalated.',
-    },
-    {
-      href: '/admin/bookings?status=REQUESTED',
-      count: b.REQUESTED ?? 0,
-      what: 'booking requests waiting on providers',
-      none: 'No booking requests waiting on providers',
-      why: 'These expire automatically if the provider does not answer in time.',
-      watchOnly: true,
-    },
+    { label: 'Verifications', href: '/admin/verifications', n: verifications.total },
+    { label: 'Disputes', href: '/admin/bookings?status=DISPUTED', n: disputes.total },
+    { label: 'Complaints', href: '/admin/complaints', n: complaints.total },
   ];
-  const needsYou = queues.filter((q) => q.count > 0 && !q.watchOnly).length;
-  const maxStatus = Math.max(1, ...STATUS_ORDER.map((s) => b[s] ?? 0));
+
+  const figures: [string, string, string?][] = [
+    ['Work completed', npr(stats.completedBookingValue), `${npr(stats.averageBookingValue)} on average`],
+    ['Verified workers', stats.verifiedWorkers.toLocaleString('en-IN'), `of ${stats.workers.toLocaleString('en-IN')} signed up`],
+    ['Customers', stats.customers.toLocaleString('en-IN')],
+    ['Services offered', String(stats.activeCategories)],
+  ];
 
   return (
     <>
-      <PageHeader
-        title="Today"
-        description={
-          needsYou === 0
-            ? 'Nothing is waiting on staff right now.'
-            : `${needsYou} ${needsYou === 1 ? 'queue needs' : 'queues need'} attention.`
-        }
-      />
+      <header className="mb-8">
+        <h1 className="text-[34px] font-semibold leading-tight">{greeting}</h1>
+        <p className="mt-1 text-[17px] text-ink-muted">
+          {nepal({ weekday: 'long', day: 'numeric', month: 'long' })}.{' '}
+          {total === 0 ? 'Nothing is waiting for you.' : `${total} ${total === 1 ? 'thing is' : 'things are'} waiting for you.`}
+        </p>
+      </header>
 
-      {/* Work queues: the reason this page exists */}
-      <Sheet className="reveal mb-6 overflow-hidden">
-        <ul>
-          {queues.map((q) => {
-            const hot = q.count > 0 && !q.watchOnly;
-            return (
-              <li key={q.href} className="relative border-b border-rule last:border-b-0">
-                {hot ? <span className="hazard absolute inset-y-0 left-0 w-1.5" aria-hidden /> : null}
-                <Link href={q.href} className="flex items-center gap-5 py-4 pr-5 pl-7 hover:bg-concrete/50">
-                  <span
-                    className={`w-14 shrink-0 text-right font-[family-name:var(--font-display)] text-[30px] font-semibold tabular-nums ${
-                      hot ? 'text-hivis-ink' : q.count > 0 ? 'text-navy-700' : 'text-ink-subtle'
-                    }`}
-                  >
-                    {q.count}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[17px] font-semibold text-ink">{q.count === 0 ? q.none : q.what.charAt(0).toUpperCase() + q.what.slice(1)}</span>
-                    <span className="block text-[14px] text-ink-muted">{q.why}</span>
-                  </span>
-                  <span className="hidden text-[14px] font-semibold text-navy-700 sm:block">{hot ? 'Open queue' : 'View'}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </Sheet>
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <section aria-labelledby="waiting" className="flex flex-col">
+          <div className="hazard h-1.5 rounded-full" aria-hidden hidden={total === 0} />
+          <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-4">
+            <h2 id="waiting" className="text-[20px] font-semibold">
+              Waiting for you
+            </h2>
+            {total > 0 ? <p className="text-[14px] text-ink-muted">Longest wait first</p> : null}
+          </div>
 
-      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-        <div className="space-y-6">
-          <Sheet title="Marketplace" className="overflow-hidden">
-            <dl className="grid grid-cols-2 gap-px bg-rule sm:grid-cols-3">
-              {[
-                ['Customers', stats.customers.toLocaleString('en-IN')],
-                ['Workers', stats.workers.toLocaleString('en-IN')],
-                ['Verified workers', stats.verifiedWorkers.toLocaleString('en-IN')],
-                ['Services offered', String(stats.activeCategories)],
-                ['Completed work value', npr(stats.completedBookingValue)],
-                ['Average booking', npr(stats.averageBookingValue)],
-              ].map(([label, value]) => (
-                <div key={label} className="bg-white px-5 py-4">
-                  <dt className="text-[14px] text-ink-muted">{label}</dt>
-                  <dd className="mt-0.5 font-[family-name:var(--font-display)] text-[20px] font-semibold tabular-nums text-navy-900">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </Sheet>
-
-          <Sheet title="Bookings by status" aside={<Link href="/admin/bookings" className="text-[14px] font-semibold text-navy-700">All bookings</Link>}>
-            <table className="w-full">
-              <caption className="sr-only">Number of bookings in each status</caption>
-              <tbody>
-                {STATUS_ORDER.map((s) => {
-                  const n = b[s] ?? 0;
-                  return (
-                    <tr key={s} className="border-b border-rule last:border-b-0">
-                      <th scope="row" className="w-48 px-5 py-2.5 text-left text-[15px] font-normal text-ink">
-                        <Link href={`/admin/bookings?status=${s}`} className="hover:text-navy-700 hover:underline">
-                          {bookingStatusLabel(s)}
-                        </Link>
-                      </th>
-                      <td className="py-2.5 pr-3">
-                        <div className="h-2.5 w-full rounded-r bg-concrete">
-                          {n > 0 ? (
-                            <div className="h-2.5 rounded-r bg-navy-300" style={{ width: `${Math.max(2, (n / maxStatus) * 100)}%` }} title={`${bookingStatusLabel(s)}: ${n}`} />
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="w-14 px-5 py-2.5 text-right font-semibold tabular-nums">{n}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </Sheet>
-        </div>
-
-        <Sheet title="Recent staff and system activity" aside={<Link href="/admin/activity" className="text-[14px] font-semibold text-navy-700">Audit log</Link>}>
-          {activity.length === 0 ? (
-            <p className="px-5 py-8 text-ink-muted">Nothing recorded yet.</p>
+          {tasks.length === 0 ? (
+            <p className="mt-3 border-t border-rule py-8 text-ink-muted">New verifications, disputes and complaints will appear here.</p>
           ) : (
-            <ol className="divide-y divide-rule">
-              {activity.map((a) => (
-                <li key={a.id} className="px-5 py-3">
-                  <p className="text-[15px]">
-                    <span className="font-semibold">{a.actor?.fullName ?? 'System'}</span> {describeAction(a.action)}
-                  </p>
-                  <p className="text-[13px] text-ink-subtle">{ago(a.createdAt)}</p>
+            <ol className="mt-3 divide-y divide-rule border-y border-rule">
+              {tasks.slice(0, SHOWN).map((task) => (
+                <li key={task.key}>
+                  <Link href={task.href} className="group flex items-center gap-4 py-3.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[17px] font-semibold leading-snug text-ink group-hover:text-navy-700">{task.title}</span>
+                      <span className="block truncate text-[14px] text-ink-muted">{task.detail}</span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block text-[15px] font-semibold text-navy-700 group-hover:underline">{task.action}</span>
+                      <span className="block text-[13px] text-ink-muted">{ago(task.since)}</span>
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ol>
           )}
-        </Sheet>
+          <nav aria-label="Full queues" className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[14px]">
+            {queues.map((q) => (
+              <Link key={q.label} href={q.href} className="text-ink-muted hover:text-navy-700 hover:underline">
+                {q.label} <span className="font-semibold tabular-nums text-ink">{q.n}</span>
+              </Link>
+            ))}
+          </nav>
+        </section>
+
+        <BookingTower bookings={stats.bookings} />
       </div>
+
+      <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 border-t-2 border-navy-900 pt-5 md:grid-cols-4">
+        {figures.map(([label, value, note]) => (
+          <div key={label}>
+            <dt className="text-[14px] text-ink-muted">{label}</dt>
+            <dd className="font-[family-name:var(--font-display)] text-[26px] font-semibold leading-tight tabular-nums text-navy-900">{value}</dd>
+            {note ? <dd className="text-[13px] text-ink-muted">{note}</dd> : null}
+          </div>
+        ))}
+      </dl>
+
+      <section aria-labelledby="lately" className="mt-10">
+        <div className="flex items-baseline justify-between">
+          <h2 id="lately" className="text-[20px] font-semibold">
+            Lately
+          </h2>
+          <Link href="/admin/activity" className="text-[14px] font-semibold text-navy-700 hover:underline">
+            Audit log
+          </Link>
+        </div>
+        {activity.length === 0 ? (
+          <p className="mt-3 text-ink-muted">Nothing recorded yet.</p>
+        ) : (
+          <ol className="mt-3 grid gap-x-10 md:grid-cols-2">
+            {collapse(activity)
+              .slice(0, 8)
+              .map(({ entry, times }) => (
+                <li key={entry.id} className="flex items-baseline justify-between gap-4 border-t border-rule py-2.5 text-[15px]">
+                  <span className="min-w-0">
+                    <span className="font-semibold">{entry.actor?.fullName ?? 'System'}</span> {describeAction(entry.action)}
+                    {times > 1 ? <span className="text-ink-muted"> ({times} times)</span> : null}
+                  </span>
+                  <span className="shrink-0 text-[13px] text-ink-muted">{ago(entry.createdAt)}</span>
+                </li>
+              ))}
+          </ol>
+        )}
+      </section>
     </>
   );
+}
+
+/** Runs of the same person doing the same thing become one line. */
+function collapse(entries: ActivityEntry[]) {
+  const out: { entry: ActivityEntry; times: number }[] = [];
+  for (const entry of entries) {
+    const last = out.at(-1);
+    if (last && last.entry.action === entry.action && last.entry.actor?.fullName === entry.actor?.fullName) last.times += 1;
+    else out.push({ entry, times: 1 });
+  }
+  return out;
 }
